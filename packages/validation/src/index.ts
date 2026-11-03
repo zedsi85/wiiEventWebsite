@@ -1,0 +1,13 @@
+export * from "./common";
+export * as identity from "./identity";
+export * as crm from "./crm";
+export * as catalog from "./catalog";
+export * as inventory from "./inventory";
+export * as rental from "./rental";
+export * as events from "./events";
+export * as procurement from "./procurement";
+export * as workforce from "./workforce";
+export * as logistics from "./logistics";
+export * as finance from "./finance";
+export * as publicApi from "./public";
+export * as analytics from "./analytics";

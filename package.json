@@ -1,0 +1,30 @@
+{
+  "name": "wiievent-platform",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @wiievent/admin dev",
+    "build": "pnpm -r --filter './packages/*' build && pnpm --filter @wiievent/admin build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "test:unit": "pnpm -r --filter './packages/*' test",
+    "db:test:up": "node scripts/db/up.mjs",
+    "db:test:down": "node scripts/db/down.mjs",
+    "db:test:reset": "node scripts/db/reset.mjs",
+    "db:test:migrate": "node scripts/db/migrate.mjs",
+    "db:test:sql": "node scripts/db/sql.mjs",
+    "db:types": "node scripts/db/gen-types.mjs",
+    "supabase": "supabase"
+  },
+  "devDependencies": {
+    "dotenv": "^17.2.0",
+    "postgres": "^3.4.7",
+    "supabase": "^3.0.0",
+    "typescript": "^5.9.0"
+  }
+}

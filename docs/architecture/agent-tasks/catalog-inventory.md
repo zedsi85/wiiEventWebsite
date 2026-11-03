@@ -1,0 +1,25 @@
+# Task: Equipment Catalog + Inventory
+
+Read first: `docs/architecture/AGENT_BRIEF.md`, `docs/architecture/MODULE_CONVENTIONS.md`, `docs/ARCHITECTURE.md` §7, `supabase/migrations/20261103000004_catalog.sql` and `20261103000005_inventory.sql` (fully), the relevant parts of `docs/database/SCHEMA.md`, then reference code: `apps/admin/src/server/modules/crm/{service,routes}.ts`, `apps/admin/src/app/(admin)/customers/**`, `apps/admin/src/components/data/data-table.tsx`, `packages/ui/src/components/*.tsx`.
+
+Module names: `catalog` and `inventory`. Fill `packages/validation/src/catalog.ts`, `inventory.ts`; implement `apps/admin/src/server/modules/catalog/{service,routes}.ts` and `.../inventory/{service,routes}.ts` (route stubs exist and are registered). Migration number if truly needed: `20261103000016_catalog_inventory.sql`. Test database: `wiievent_catalog`.
+
+## Pages (paths fixed by the sidebar)
+1. `/rental/catalog` — equipment list: DataTable (search name/sku; filters category, tracking type, active, featured); columns: thumbnail (signed URL) + name/sku, category, tracking, current daily price, stock total/on hand (`equipment_stock_summary` view or `inventory_balances`), status. "New equipment" dialog (sku suggestion from name, category, tracking type, unit, replacement value, internal daily cost, description, initial pricing daily/weekend/weekly/monthly + deposit).
+2. `/rental/catalog/[id]` — tabs: **Overview** (details, attributes CRUD, specifications jsonb as key/value rows), **Pricing** (current + history of `equipment_pricing`; add a price row with valid_from; price rules for this item/category with create/toggle), **Images** (upload to private bucket `equipment-images` via `POST /api/v1/equipment/{id}/images` multipart; list with signed URLs; set primary; delete), **Stock** (balances per warehouse; serialized: assets table with status/condition/tag/serial/location + "register asset"; bulk: receipt/adjustment/write-off dialogs → `record_inventory_movement`), **Availability** (date range → `availability_calendar` day grid + reservations in range), **Movements** (ledger), **Maintenance** (records; schedule/start/complete/cancel via `schedule_maintenance`, `start_maintenance`, `complete_maintenance`, `cancel_maintenance`).
+3. `/rental/categories` — category tree (parent/child), create/edit/deactivate, sort order, default internal cost percent.
+4. `/operations/inventory` — balances table (equipment × warehouse; filters warehouse/category/low stock); receipt/adjustment/write-off dialogs; transfers: create (from/to, items), ship (`ship_transfer`), receive (`receive_transfer`), list.
+5. `/operations/warehouses` — warehouses CRUD (code, name, address, default flag) + locations per warehouse.
+6. `/operations/movements` — global ledger with filters (type, warehouse, equipment, date range) + CSV export route.
+7. `/operations/maintenance` — all maintenance records with filters + same actions; "schedule maintenance" dialog (equipment, asset for serialized, period, kind, description).
+
+## API (`defineRoute`, registered in your routes.ts)
+`/api/v1/categories` (GET/POST, PATCH/DELETE {id}); `/api/v1/equipment` (GET, POST, GET/PATCH {id}, POST {id}/pricing, GET {id}/availability?from&to&warehouseId, GET {id}/movements, POST/GET {id}/images, PATCH/DELETE {id}/images/{imageId}, POST {id}/attributes, PATCH/DELETE {id}/attributes/{attrId}); `/api/v1/catalog/price` (POST → `price_rental_line`); `/api/v1/catalog/price-rules` (GET/POST, PATCH {id}); `/api/v1/warehouses` (+ `/{id}/locations`); `/api/v1/inventory/balances`; `/api/v1/inventory/movements` (GET, POST → `record_inventory_movement`, GET ?format=csv); `/api/v1/inventory/assets` (GET, POST, PATCH {id}); `/api/v1/inventory/transfers` (GET, POST, POST {id}/ship, POST {id}/receive); `/api/v1/inventory/maintenance` (GET, POST → schedule, POST {id}/start|complete|cancel); `/api/v1/availability` (POST → `check_availability_many`; GET calendar).
+Permissions: catalog.equipment.read/write, catalog.pricing.write, inventory.stock.read/write, inventory.warehouses.read/write, inventory.maintenance.read/write, inventory.reservations.read.
+
+Image uploads: omit `body` in `defineRoute`, read `await ctx.req.formData()`; accept png/jpeg/webp ≤ 10 MB; upload with `supabaseService().storage.from("equipment-images").upload(path, buffer, { contentType })`; insert the `equipment_images` row with the session client; GET returns 10-minute signed URLs.
+
+Other builders (rental, events) will call `GET /api/v1/equipment?q=` for pickers — keep it: `q`, `active`, `categoryId`, `trackingType`, pagination; return id, sku, name, category, tracking_type, current daily price.
+
+## Tests
+`apps/admin/tests/db/catalog-inventory.test.ts`: category/equipment/pricing creation, `price_rental_line` (weekend/weekly grid, volume rule), movements → balances, transfer ship/receive, maintenance blocks availability, RLS (a user with only `catalog.equipment.read` cannot insert pricing). Unit tests for helpers (tstzrange parsing, slug). Write `docs/modules/catalog-inventory.md`.

@@ -1,0 +1,53 @@
+/* ============================================================
+   WII EVENT — Design-system tokens (admin platform copy).
+   Values are identical to apps/website/_ds/.../tokens/*.css so
+   the admin app shares the public brand. Fonts are provided by
+   next/font through --font-archivo / --font-manrope / --font-space-mono.
+   ============================================================ */
+:root {
+  --ink-900: #0B0B0D; --ink-800: #111114; --ink-700: #15151A; --ink-600: #1C1C22; --ink-500: #26262E; --ink-400: #34343E;
+  --neutral-900: #18181C; --neutral-700: #3A3A42; --neutral-600: #56565F; --neutral-500: #76767F; --neutral-400: #9A9AA2;
+  --neutral-300: #C4C2BC; --neutral-200: #E2DFD8; --neutral-150: #ECE9E2; --neutral-100: #F4F1EA; --neutral-050: #FAF8F3; --white: #FFFFFF;
+  --voltage-700: #2C36C9; --voltage-600: #3D49E8; --voltage-500: #5466FF; --voltage-400: #7C8AFF; --voltage-200: #C3CAFF; --voltage-050: #EEF0FF;
+  --pulse-600: #D81E86; --pulse-500: #FF2E9A; --pulse-400: #FF66B6; --pulse-050: #FFEAF4;
+  --champagne-700: #B68A3E; --champagne-500: #D9B26A; --champagne-300: #ECD6A6; --champagne-050: #F8F1E2;
+  --success-500: #2FB67A; --success-050: #E7F6EE; --warning-500: #E8A33D; --warning-050: #FBF1DF; --danger-500: #E5484D; --danger-050: #FCECEC;
+  --grad-stage: linear-gradient(105deg, #5466FF 0%, #A23DFF 48%, #FF2E9A 100%);
+  --grad-ink-fade: linear-gradient(180deg, rgba(11,11,13,0) 0%, rgba(11,11,13,0.85) 100%);
+
+  --bg-page: var(--neutral-100); --bg-page-alt: var(--neutral-050);
+  --surface-card: var(--white); --surface-sunken: var(--neutral-150); --surface-dark: var(--ink-900);
+  --text-strong: var(--ink-900); --text-body: #2A2A30; --text-muted: var(--neutral-500);
+  --text-on-dark: var(--neutral-100); --text-on-dark-muted: #A7A7AF; --text-on-accent: var(--white);
+  --border-subtle: var(--neutral-200); --border-strong: var(--ink-900); --border-on-dark: rgba(255,255,255,0.12);
+  --action-primary: var(--ink-900); --action-primary-hover: #25252C; --action-accent: var(--voltage-500); --action-accent-hover: var(--voltage-600);
+  --focus-ring: var(--voltage-500);
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+  --control-h-sm: 36px; --control-h: 44px; --control-h-lg: 52px;
+
+  --radius-xs: 6px; --radius-sm: 10px; --radius-md: 14px; --radius-lg: 20px; --radius-xl: 28px; --radius-2xl: 36px; --radius-pill: 999px;
+  --shadow-xs: 0 1px 2px rgba(11,11,13,0.06);
+  --shadow-sm: 0 2px 8px rgba(11,11,13,0.06), 0 1px 2px rgba(11,11,13,0.05);
+  --shadow-md: 0 8px 24px rgba(11,11,13,0.08), 0 2px 6px rgba(11,11,13,0.05);
+  --shadow-lg: 0 18px 48px rgba(11,11,13,0.12), 0 4px 12px rgba(11,11,13,0.06);
+  --glow-voltage: 0 8px 30px rgba(84,102,255,0.35);
+  --ring-focus: 0 0 0 3px var(--voltage-050), 0 0 0 5px rgba(84,102,255,0.45);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --dur-fast: 120ms; --dur-base: 200ms;
+
+  --font-display: var(--font-archivo, 'Archivo'), 'Arial Narrow', sans-serif;
+  --font-body: var(--font-manrope, 'Manrope'), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-space-mono, 'Space Mono'), ui-monospace, 'SFMono-Regular', monospace;
+  --ls-eyebrow: 0.18em;
+}
+
+.wii-dark, [data-theme="dark"] {
+  --bg-page: var(--ink-900); --bg-page-alt: var(--ink-800);
+  --surface-card: var(--ink-600); --surface-sunken: var(--ink-800);
+  --text-strong: var(--white); --text-body: #D7D7DB; --text-muted: #8E8E97;
+  --border-subtle: rgba(255,255,255,0.10); --border-strong: rgba(255,255,255,0.85);
+  --action-primary: var(--white); --action-primary-hover: #ECECEC;
+}
+
+@media (prefers-reduced-motion: reduce) { :root { --dur-fast: 0ms; --dur-base: 0ms; } }

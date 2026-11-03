@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@import "@wiievent/ui/styles/tokens.css";
+
+@source "../../../../packages/ui/src";
+
+/* Map the Wii Event design-system tokens onto Tailwind's theme so utilities
+   such as bg-ink-900, text-voltage-500, rounded-md, shadow-md read the brand. */
+@theme inline {
+  --color-ink-900: var(--ink-900); --color-ink-800: var(--ink-800); --color-ink-700: var(--ink-700);
+  --color-ink-600: var(--ink-600); --color-ink-500: var(--ink-500); --color-ink-400: var(--ink-400);
+  --color-neutral-900: var(--neutral-900); --color-neutral-700: var(--neutral-700); --color-neutral-600: var(--neutral-600);
+  --color-neutral-500: var(--neutral-500); --color-neutral-400: var(--neutral-400); --color-neutral-300: var(--neutral-300);
+  --color-neutral-200: var(--neutral-200); --color-neutral-150: var(--neutral-150); --color-neutral-100: var(--neutral-100); --color-neutral-050: var(--neutral-050);
+  --color-voltage-700: var(--voltage-700); --color-voltage-600: var(--voltage-600); --color-voltage-500: var(--voltage-500);
+  --color-voltage-400: var(--voltage-400); --color-voltage-200: var(--voltage-200); --color-voltage-050: var(--voltage-050);
+  --color-pulse-600: var(--pulse-600); --color-pulse-500: var(--pulse-500); --color-pulse-400: var(--pulse-400); --color-pulse-050: var(--pulse-050);
+  --color-champagne-700: var(--champagne-700); --color-champagne-500: var(--champagne-500); --color-champagne-300: var(--champagne-300); --color-champagne-050: var(--champagne-050);
+  --color-success-500: var(--success-500); --color-success-050: var(--success-050);
+  --color-warning-500: var(--warning-500); --color-warning-050: var(--warning-050);
+  --color-danger-500: var(--danger-500); --color-danger-050: var(--danger-050);
+
+  --color-page: var(--bg-page); --color-page-alt: var(--bg-page-alt);
+  --color-card: var(--surface-card); --color-sunken: var(--surface-sunken);
+  --color-strong: var(--text-strong); --color-body: var(--text-body); --color-muted: var(--text-muted);
+  --color-line: var(--border-subtle); --color-line-strong: var(--border-strong);
+
+  --font-display: var(--font-display); --font-sans: var(--font-body); --font-mono: var(--font-mono);
+
+  --radius-xs: 6px; --radius-sm: 10px; --radius-md: 14px; --radius-lg: 20px; --radius-xl: 28px; --radius-2xl: 36px;
+  --shadow-xs: var(--shadow-xs); --shadow-sm: var(--shadow-sm); --shadow-md: var(--shadow-md); --shadow-lg: var(--shadow-lg);
+}
+
+@layer base {
+  html { font-family: var(--font-body); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { background: var(--bg-page); color: var(--text-body); font-size: 14px; line-height: 1.5; }
+  h1, h2, h3 { color: var(--text-strong); letter-spacing: -0.01em; }
+  ::selection { background: var(--voltage-500); color: #fff; }
+  button, input, select, textarea { font: inherit; }
+  :focus-visible { outline: none; box-shadow: var(--ring-focus); border-radius: var(--radius-xs); }
+  table { border-collapse: separate; border-spacing: 0; }
+}
+
+@layer components {
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-muted); }
+  .display { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; text-transform: uppercase; line-height: 1; }
+  .num { font-variant-numeric: tabular-nums; }
+  .panel { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-xs); }
+  .diamond::before { content: "◆"; color: var(--voltage-500); margin-right: 8px; font-size: 9px; vertical-align: 2px; }
+}
+
+/* Thin, quiet scrollbars for data-dense screens */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--neutral-300); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-track { background: transparent; }
