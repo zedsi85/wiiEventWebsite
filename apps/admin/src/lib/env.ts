@@ -16,7 +16,7 @@ const serverSchema = publicSchema.extend({
   APP_TIMEZONE: z.string().default("Africa/Tunis"),
   APP_DEFAULT_CURRENCY: z.string().default("TND"),
   APP_SIGNING_SECRET: z.string().min(16).optional(),
-  RESEND_API_KEY: z.string().optional(),
+  BREVO_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("WiiEvent <no-reply@wiievent.com>"),
   OPS_NOTIFICATION_EMAILS: z.string().optional(),
   SENTRY_DSN: z.string().optional(),

@@ -39,7 +39,7 @@ NEXT_PUBLIC_APP_URL               https://admin.wiievent.com
 NEXT_PUBLIC_WEBSITE_URL           https://wiievent.com
 PUBLIC_API_ALLOWED_ORIGINS        https://wiievent.com,https://www.wiievent.com
 APP_SIGNING_SECRET                32+ random characters (openssl rand -hex 32)
-RESEND_API_KEY / EMAIL_FROM       transactional e-mail
+BREVO_API_KEY / EMAIL_FROM        transactional e-mail (Brevo)
 SENTRY_DSN / NEXT_PUBLIC_SENTRY_DSN / SENTRY_ORG / SENTRY_PROJECT / SENTRY_AUTH_TOKEN
 INNGEST_EVENT_KEY / INNGEST_SIGNING_KEY   from the Inngest app (sync URL: https://admin.wiievent.com/api/inngest)
 ```

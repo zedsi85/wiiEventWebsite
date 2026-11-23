@@ -118,7 +118,7 @@ curl -s -X POST http://localhost:3000/api/v1/public/rental-requests -H 'Content-
 - Acknowledgement: when Inngest is configured (`INNGEST_EVENT_KEY`, or `INNGEST_DEV=1` with the dev server) the route sends
   `rental/request.received` (event id `rental-request-received-<id>` de-duplicates replays) and the job e-mails the customer.
   Otherwise — or if the send fails — the acknowledgement is queued inline through `queueEmail`, so an `email_logs` row
-  (`template = rentalRequestAck`, `entity_type = rental_request`) always exists. Without `RESEND_API_KEY` it is recorded as `SKIPPED_NO_PROVIDER`.
+  (`template = rentalRequestAck`, `entity_type = rental_request`) always exists. Without `BREVO_API_KEY` it is recorded as `SKIPPED_NO_PROVIDER`.
 
 ## POST `/api/v1/public/event-briefs`
 

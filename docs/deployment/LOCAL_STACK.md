@@ -47,7 +47,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_WEBSITE_URL=http://localhost:8000
 PUBLIC_API_ALLOWED_ORIGINS=http://localhost:8000,http://127.0.0.1:8000,https://wiievent.com,https://www.wiievent.com
 APP_SIGNING_SECRET=<32+ random chars>
-# Leave INNGEST_EVENT_KEY / RESEND_API_KEY empty: acknowledgements are recorded in email_logs as SKIPPED_NO_PROVIDER.
+# Leave INNGEST_EVENT_KEY / BREVO_API_KEY empty: acknowledgements are recorded in email_logs as SKIPPED_NO_PROVIDER.
 ```
 
 > **Node 20 needs a flag.** `@supabase/supabase-js` 2.118 throws `Node.js detected but native WebSocket not found` when a client

@@ -1,5 +1,4 @@
 import "server-only";
-import { Resend } from "resend";
 import { serverEnv } from "@/lib/env";
 
 export interface EmailMessage {
@@ -17,21 +16,35 @@ export interface EmailProvider {
   send(message: EmailMessage): Promise<{ id: string }>;
 }
 
-class ResendProvider implements EmailProvider {
-  readonly name = "resend";
-  private client: Resend;
-  constructor(apiKey: string, private from: string) { this.client = new Resend(apiKey); }
+/** Brevo transactional email API (https://developers.brevo.com/reference/sendtransacemail). Plain REST, no SDK. */
+class BrevoProvider implements EmailProvider {
+  readonly name = "brevo";
+  private sender: { email: string; name?: string };
+  constructor(private apiKey: string, from: string) {
+    const m = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+    this.sender = m ? { name: (m[1] ?? "").replace(/^"|"$/g, "") || undefined, email: (m[2] ?? "").trim() } : { email: from.trim() };
+  }
   async send(m: EmailMessage) {
-    const { data, error } = await this.client.emails.send({
-      from: this.from, to: Array.isArray(m.to) ? m.to : [m.to], cc: m.cc, subject: m.subject, html: m.html, text: m.text, replyTo: m.replyTo,
-      attachments: m.attachments?.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": this.apiKey, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: this.sender,
+        to: (Array.isArray(m.to) ? m.to : [m.to]).map((email) => ({ email })),
+        cc: m.cc?.length ? m.cc.map((email) => ({ email })) : undefined,
+        replyTo: m.replyTo ? { email: m.replyTo } : undefined,
+        subject: m.subject, htmlContent: m.html, textContent: m.text,
+        attachment: m.attachments?.map((a) => ({ name: a.filename, content: a.content.toString("base64") })),
+      }),
+      signal: AbortSignal.timeout(20_000),
     });
-    if (error || !data) throw new Error(error?.message ?? "Resend returned no id");
-    return { id: data.id };
+    const j = (await res.json().catch(() => null)) as { messageId?: string; message?: string } | null;
+    if (!res.ok || !j?.messageId) throw new Error(j?.message ?? `Brevo returned ${res.status}`);
+    return { id: j.messageId };
   }
 }
 
-/** Used when RESEND_API_KEY is missing: records the email as SKIPPED_NO_PROVIDER. */
+/** Used when BREVO_API_KEY is missing: records the email as SKIPPED_NO_PROVIDER. */
 class NoopProvider implements EmailProvider {
   readonly name = "none";
   async send(): Promise<{ id: string }> { throw new NoProviderError(); }
@@ -45,6 +58,6 @@ let provider: EmailProvider | null = null;
 export function emailProvider(): EmailProvider {
   if (provider) return provider;
   const env = serverEnv();
-  provider = env.RESEND_API_KEY ? new ResendProvider(env.RESEND_API_KEY, env.EMAIL_FROM) : new NoopProvider();
+  provider = env.BREVO_API_KEY ? new BrevoProvider(env.BREVO_API_KEY, env.EMAIL_FROM) : new NoopProvider();
   return provider;
 }
