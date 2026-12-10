@@ -15,6 +15,12 @@ const config: NextConfig = {
   eslint: { ignoreDuringBuilds: true },
   transpilePackages: ["@wiievent/shared", "@wiievent/validation", "@wiievent/database", "@wiievent/ui"],
   serverExternalPackages: ["@react-pdf/renderer", "postgres"],
+  // pdfkit (used by @react-pdf/renderer) loads its built-in fonts at run time through
+  // createRequire("#standard-fonts/Helvetica"), which file tracing cannot follow. Without these files the
+  // deployed functions fail with "Cannot find module …/pdfkit/js/standard-fonts/Helvetica.cjs".
+  outputFileTracingIncludes: {
+    "/**": ["../../node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js/standard-fonts/**/*.cjs"],
+  },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "*.supabase.co" }, { protocol: "http", hostname: "127.0.0.1" }],
   },
