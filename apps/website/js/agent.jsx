@@ -12,7 +12,7 @@ const AGENT_SCRIPTS = {
     bundleTitle: "Premium Outdoor Setup",
     bundle: ["Lounge furniture", "Cocktail tables ×12", "Ambient lighting rig", "DJ booth + sound system", "Floral decoration", "Delivery & installation"],
     stats: ["100 Guest Capacity", "Lighting + Sound", "Delivery & Installation"],
-    budget: "$6,200 – $8,400",
+    budget: "19,000 – 26,000 TND",
     timeline: "1-day build · evening event",
     outro: "Want me to turn this into a quote, or adjust the style?",
   },
@@ -23,7 +23,7 @@ const AGENT_SCRIPTS = {
     bundleTitle: "Elegant Villa Birthday",
     bundle: ["80 chairs + 10 round tables", "Warm festoon + uplighting", "Compact DJ + speakers", "Balloon & floral styling", "Lounge corner", "Setup & teardown"],
     stats: ["80 Guest Capacity", "Ambient Lighting", "Rent + Install"],
-    budget: "$3,900 – $5,300",
+    budget: "12,000 – 16,500 TND",
     timeline: "Half-day build · same-day teardown",
     outro: "I can add a photo booth or catering equipment — want me to?",
   },
@@ -103,7 +103,7 @@ function WiiAgent() {
 
   return (
     <section id="agent" ref={rootRef} className="wf-dark" style={{ position: "relative", padding: "var(--section-pad-y) clamp(20px,5vw,80px)", overflow: "hidden", minHeight: "94vh", display: "flex", alignItems: "center" }}>
-      <div className="hero-media" style={{ zIndex: 0, opacity: 0.32 }}><img className="kb" src="assets/event-private.png" alt="" /></div>
+      <div className="hero-media" style={{ zIndex: 0, opacity: 0.32 }}><img className="kb" src="assets/event-private.webp" alt="" /></div>
       <div className="hero-grade g-base" style={{ background: "linear-gradient(180deg, rgba(11,11,13,0.78), rgba(11,11,13,0.92))" }} />
       <ArtBg variant="mesh" style={{ opacity: 0.6 }} />
       <ArtBg variant="beams" beams={3} style={{ opacity: 0.36 }} />
@@ -212,7 +212,7 @@ function WiiAgent() {
                 <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 999, padding: "8px 8px 8px 16px" }}>
                   <Icon name="message-square" size={17} style={{ color: "rgba(255,255,255,0.5)" }} />
                   <span style={{ flex: 1, fontSize: 14, color: "rgba(255,255,255,0.5)" }}>Describe your event…</span>
-                  <button onClick={() => { startedRef.current = true; play(scriptKey); }} style={{ width: 38, height: 38, borderRadius: 999, background: "var(--wf-accent)", border: "none", display: "grid", placeItems: "center", color: "#fff", cursor: "pointer" }}><Icon name="arrow-up" size={18} /></button>
+                  <button onClick={() => { startedRef.current = true; play(scriptKey); }} style={{ width: 38, height: 38, borderRadius: 999, background: "var(--wf-accent)", border: "none", display: "grid", placeItems: "center", color: "#fff", cursor: "pointer" }} aria-label="Play the example conversation"><Icon name="arrow-up" size={18} /></button>
                 </div>
               </div>
             </div>

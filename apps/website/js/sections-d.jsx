@@ -8,11 +8,11 @@
 function FeaturedSetups() {
   useLucide();
   const feats = [
-    { t: "Festival Stage Setup", tag: "Production", img: "assets/event-festival-stage.png", span: "big", pos: "center" },
-    { t: "Corporate Launch", tag: "Corporate", img: "assets/event-corporate.png", pos: "left" },
-    { t: "Private Luxury Party", tag: "Private", img: "assets/event-private.png", pos: "right" },
-    { t: "Wedding Setup", tag: "Wedding", img: "assets/event-private.png", pos: "left" },
-    { t: "Outdoor Branded Experience", tag: "Activation", img: "assets/event-festival-aerial.png", span: "wide", pos: "center" },
+    { t: "Festival Stage Setup", tag: "Production", img: "assets/event-festival-stage.webp", span: "big", pos: "center" },
+    { t: "Corporate Launch", tag: "Corporate", img: "assets/event-corporate.webp", pos: "left" },
+    { t: "Private Luxury Party", tag: "Private", img: "assets/event-private.webp", pos: "right" },
+    { t: "Wedding Setup", tag: "Wedding", img: "assets/event-private.webp", pos: "left" },
+    { t: "Outdoor Branded Experience", tag: "Activation", img: "assets/event-festival-aerial.webp", span: "wide", pos: "center" },
   ];
   return (
     <section id="featured" className="wf-section wf-light-alt">
@@ -91,7 +91,7 @@ function FinalCTA() {
   useLucide();
   return (
     <section id="cta" className="wf-dark" style={{ position: "relative", padding: "clamp(64px,8vw,112px) clamp(20px,5vw,80px)", overflow: "hidden", textAlign: "center" }}>
-      <div className="hero-media" style={{ zIndex: 0 }}><img className="kb" src="assets/event-festival-aerial.png" alt="Festival aerial" /></div>
+      <div className="hero-media" style={{ zIndex: 0 }}><img className="kb" src="assets/event-festival-aerial.webp" alt="Festival aerial" /></div>
       <div className="hero-grade g-spot" />
       <div className="hero-grade g-tint" />
       <div className="hero-grade g-base" style={{ background: "radial-gradient(120% 120% at 50% 50%, rgba(11,11,13,0.5) 0%, rgba(11,11,13,0.86) 70%)" }} />
@@ -116,14 +116,13 @@ function FinalCTA() {
 function Footer() {
   useLucide();
   const cols = [
-    ["Platform", ["Equipment", "Event Services", "3D Preview", "Wii Agent"]],
-    ["Company", ["About", "Careers", "Contact"]],
-    ["Resources", ["How it works", "Pricing", "Help center", "Terms"]],
+    ["Services", [["Equipment rental", "#marketplace"], ["Event services", "#services"], ["3D preview", "#preview3d"], ["Wii Agent", "#agent"]]],
+    ["Company", [["Why Wii Event", "#trust"], ["How it works", "#how"], ["Featured setups", "#featured"], ["Contact", "#cta"]]],
   ];
   return (
     <footer className="wf-dark-700" style={{ borderTop: "1px solid rgba(255,255,255,0.08)", padding: "64px clamp(20px,5vw,80px) 36px" }}>
       <div className="wf-wrap">
-        <div className="wf-footer-grid" style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 1fr", gap: 40, paddingBottom: 40, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+        <div className="wf-footer-grid" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr", gap: 40, paddingBottom: 40, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 320 }}>
             <img src="assets/wii-logo-white.png" alt="Wii Event" style={{ height: 34, width: "auto", objectFit: "contain", objectPosition: "left" }} />
             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "rgba(255,255,255,0.6)" }}>The event platform for equipment, spaces & experiences. Part of the EVA Group — The Event Specialists.</p>
@@ -132,15 +131,15 @@ function Footer() {
           {cols.map(([h, links]) => (
             <div key={h} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <span className="wf-eyebrow" style={{ color: "rgba(255,255,255,0.45)" }}>{h}</span>
-              {links.map((l) => (
-                <a key={l} href="#hero" style={{ fontSize: 14, color: "rgba(255,255,255,0.78)", transition: "color var(--dur-fast)" }}
+              {links.map(([l, href]) => (
+                <a key={l} href={href} style={{ fontSize: 14, color: "rgba(255,255,255,0.78)", transition: "color var(--dur-fast)" }}
                   onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")} onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.78)")}>{l}</a>
               ))}
             </div>
           ))}
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", paddingTop: 24 }}>
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.06em", color: "rgba(255,255,255,0.4)" }}>© 2026 WII EVENT · WIREFRAME</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.06em", color: "rgba(255,255,255,0.4)" }}>© {new Date().getFullYear()} WII EVENT</span>
           <span style={{ display: "flex", gap: 10 }}>
             {["Instagram", "LinkedIn", "Facebook"].map((ic) => (
               <span key={ic} style={{ height: 36, padding: "0 14px", borderRadius: 999, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", display: "grid", placeItems: "center", color: "rgba(255,255,255,0.7)", cursor: "pointer", fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: "0.08em" }}>{ic.slice(0, 2).toUpperCase()}</span>

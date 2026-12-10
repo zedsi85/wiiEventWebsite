@@ -56,7 +56,7 @@ function Preview3D() {
                 ))}
               </span>
             </div>
-            <CinematicMedia height={340} image="assets/event-corporate.png" alt="Venue preview" pos="center" radius="var(--radius-xl)" kb fade="none" reel reelLabel="3D / AR — replace with live render">
+            <CinematicMedia height={340} image="assets/event-corporate.webp" alt="Venue preview" pos="center" radius="var(--radius-xl)" kb fade="none" reel reelLabel="3D / AR — replace with live render">
               {/* before/after split — left half = bare 'before' */}
               <span style={{ position: "absolute", inset: 0, right: "48%", zIndex: 2, background: "rgba(11,11,13,0.45)", backdropFilter: "grayscale(1) brightness(0.7)" }} />
               <span style={{ position: "absolute", inset: 0, zIndex: 3, background: "var(--grad-ink-fade)" }} />

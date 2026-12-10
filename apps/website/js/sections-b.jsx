@@ -8,20 +8,20 @@ const { SearchBar, CategoryCard, EquipmentCard } = window.WiiEventDesignSystem_3
 function Marketplace() {
   useLucide();
   const cats = [
-    { t: "Chairs & Tables", n: 142, icon: "armchair", img: "assets/event-private.png", pos: "center" },
-    { t: "Lighting", n: 128, icon: "lightbulb", img: "assets/event-festival-stage.png", pos: "left" },
-    { t: "LED Screens", n: 64, icon: "monitor-play", img: "assets/event-corporate.png", pos: "center" },
-    { t: "Sound Systems", n: 73, icon: "speaker", img: "assets/event-festival-stage.png", pos: "right" },
-    { t: "Stages", n: 42, icon: "drama", img: "assets/event-festival-aerial.png", pos: "center" },
-    { t: "Tents & Structures", n: 39, icon: "tent", img: "assets/event-festival-aerial.png", pos: "left" },
-    { t: "Decoration", n: 86, icon: "flower-2", img: "assets/event-private.png", pos: "right" },
-    { t: "Hospitality", n: 51, icon: "concierge-bell", img: "assets/event-corporate.png", pos: "left" },
+    { t: "Chairs & Tables", n: 142, icon: "armchair", img: "assets/event-private.webp", pos: "center" },
+    { t: "Lighting", n: 128, icon: "lightbulb", img: "assets/event-festival-stage.webp", pos: "left" },
+    { t: "LED Screens", n: 64, icon: "monitor-play", img: "assets/event-corporate.webp", pos: "center" },
+    { t: "Sound Systems", n: 73, icon: "speaker", img: "assets/event-festival-stage.webp", pos: "right" },
+    { t: "Stages", n: 42, icon: "drama", img: "assets/event-festival-aerial.webp", pos: "center" },
+    { t: "Tents & Structures", n: 39, icon: "tent", img: "assets/event-festival-aerial.webp", pos: "left" },
+    { t: "Decoration", n: 86, icon: "flower-2", img: "assets/event-private.webp", pos: "right" },
+    { t: "Hospitality", n: 51, icon: "concierge-bell", img: "assets/event-corporate.webp", pos: "left" },
   ];
   const items = [
-    { title: "LED Video Wall 4×3m", category: "LED Screens", supplier: "Wii Event", price: "$240", availability: "available", img: "assets/event-corporate.png", location: "Tunis", rating: 4.9, verified: true },
-    { title: "Moving Head Light Kit", category: "Lighting", supplier: "Wii Event", price: "$120", availability: "available", img: "assets/event-festival-stage.png", location: "Tunis", rating: 4.8, verified: true },
-    { title: "Modular Stage Deck 6×4", category: "Stages", supplier: "Wii Event", price: "$380", availability: "limited", img: "assets/event-festival-aerial.png", location: "Sousse", rating: 4.7, verified: false },
-    { title: "Luxury Lounge Set", category: "Furniture", supplier: "Wii Event", price: "$95", availability: "available", img: "assets/event-private.png", location: "Tunis", rating: 5.0, verified: true },
+    { title: "LED Video Wall 4×3m", category: "LED Screens", supplier: "Wii Event", price: "On request", availability: "available", img: "assets/event-corporate.webp", location: "Tunis", rating: 4.9, verified: true },
+    { title: "Moving Head Light Kit", category: "Lighting", supplier: "Wii Event", price: "On request", availability: "available", img: "assets/event-festival-stage.webp", location: "Tunis", rating: 4.8, verified: true },
+    { title: "Modular Stage Deck 6×4", category: "Stages", supplier: "Wii Event", price: "On request", availability: "limited", img: "assets/event-festival-aerial.webp", location: "Sousse", rating: 4.7, verified: false },
+    { title: "Luxury Lounge Set", category: "Furniture", supplier: "Wii Event", price: "On request", availability: "available", img: "assets/event-private.webp", location: "Tunis", rating: 5.0, verified: true },
   ];
   return (
     <section id="marketplace" className="wf-section wf-light-alt">
@@ -57,7 +57,7 @@ function Marketplace() {
         <div className="wf-grid wf-cols-4">
           {items.map((it, i) => (
             <Reveal key={it.title} delay={i * 70}>
-              <EquipmentCard {...it} image={it.img} />
+              <EquipmentCard {...it} image={it.img} unit="" />
             </Reveal>
           ))}
         </div>
@@ -70,15 +70,15 @@ function Marketplace() {
 function EventTypes() {
   useLucide();
   const types = [
-    { t: "Private Events", img: "assets/event-private.png", pos: "center", big: true, reel: true },
-    { t: "Corporate", img: "assets/event-corporate.png", pos: "left" },
-    { t: "Weddings", img: "assets/event-private.png", pos: "left" },
-    { t: "Birthdays", img: "assets/event-private.png", pos: "right" },
-    { t: "Product Launches", img: "assets/event-corporate.png", pos: "right" },
-    { t: "Festivals", img: "assets/event-festival-stage.png", pos: "center", big: true, reel: true },
-    { t: "Brand Activations", img: "assets/event-festival-aerial.png", pos: "center" },
-    { t: "Brunch Events", img: "assets/event-festival-aerial.png", pos: "left" },
-    { t: "Nightlife", img: "assets/event-festival-stage.png", pos: "right" },
+    { t: "Private Events", img: "assets/event-private.webp", pos: "center", big: true, reel: true },
+    { t: "Corporate", img: "assets/event-corporate.webp", pos: "left" },
+    { t: "Weddings", img: "assets/event-private.webp", pos: "left" },
+    { t: "Birthdays", img: "assets/event-private.webp", pos: "right" },
+    { t: "Product Launches", img: "assets/event-corporate.webp", pos: "right" },
+    { t: "Festivals", img: "assets/event-festival-stage.webp", pos: "center", big: true, reel: true },
+    { t: "Brand Activations", img: "assets/event-festival-aerial.webp", pos: "center" },
+    { t: "Brunch Events", img: "assets/event-festival-aerial.webp", pos: "left" },
+    { t: "Nightlife", img: "assets/event-festival-stage.webp", pos: "right" },
   ];
   return (
     <section id="events" className="wf-section wf-dark">

@@ -381,6 +381,13 @@ body[data-markers="off"] .hero-reel { opacity: 0; }
 /* Hide desktop nav links on small screens, show burger */
 @media (max-width: 1080px) {
   .wf-nav-links { display: none !important; }
+}
+/* Phone navigation: opened by the menu button */
+.wf-mobile-menu { display: none; }
+@media (max-width: 1080px) {
+  .wf-mobile-menu { display: flex; flex-direction: column; padding: 8px clamp(20px,4vw,44px) 18px; background: rgba(11,11,13,0.96); backdrop-filter: blur(14px); border-top: 1px solid rgba(255,255,255,0.10); }
+  .wf-mobile-menu a { padding: 14px 2px; font-size: 16px; font-weight: 600; color: rgba(255,255,255,0.9); border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .wf-mobile-menu a:last-child { border-bottom: 0; }
   .wf-nav-burger { display: inline-flex !important; }
 }
 @media (max-width: 900px) {

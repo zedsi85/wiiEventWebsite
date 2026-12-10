@@ -44,11 +44,16 @@ function Nav({ headline, onCycleHeadline }) {
           <a href="#agent" data-open-brief className="wf-btn wf-btn--accent" style={{ height: 44, padding: "0 20px", fontSize: 14 }}>
             Plan Your Event <Icon name="arrow-up-right" size={16} />
           </a>
-          <button aria-label="menu" className="wf-nav-burger" onClick={() => setOpen(!open)} style={{ display: "none", width: 44, height: 44, borderRadius: 12, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", color: "#fff", cursor: "pointer", alignItems: "center", justifyContent: "center" }}>
+          <button aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="wf-mobile-menu" className="wf-nav-burger" onClick={() => setOpen(!open)} style={{ display: "none", width: 44, height: 44, borderRadius: 12, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", color: "#fff", cursor: "pointer", alignItems: "center", justifyContent: "center" }}>
             <Icon name="menu" size={20} />
           </button>
         </div>
       </div>
+      {open && (
+        <nav id="wf-mobile-menu" className="wf-mobile-menu" aria-label="Sections">
+          {links.map(([l, h]) => <a key={l} href={h} onClick={() => setOpen(false)}>{l}</a>)}
+        </nav>
+      )}
     </header>
   );
 }
@@ -66,7 +71,7 @@ function Hero({ headline, onCycleHeadline }) {
     <section id="hero" className="hero wf-dark wii-dark">
       {/* Hero background — drop a <video autoplay muted loop> here to go live */}
       <div className="hero-media">
-        <img className="kb" src="assets/event-festival-stage.png" alt="Festival main stage at night" />
+        <img className="kb" src="assets/event-festival-stage.webp" alt="Festival main stage at night" />
       </div>
       <div className="hero-grade g-side" />
       <div className="hero-grade g-tint" />
@@ -86,9 +91,6 @@ function Hero({ headline, onCycleHeadline }) {
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <span className="wf-eyebrow" style={{ color: "rgba(255,255,255,0.7)" }}>— The Event Specialists</span>
             <Badge tone="success" appearance="soft" dot>Available · Tunis</Badge>
-            <button onClick={onCycleHeadline} title="Shuffle headline" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 30, height: 30, borderRadius: 999, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", color: "rgba(255,255,255,0.7)", cursor: "pointer" }}>
-              <Icon name="shuffle" size={14} />
-            </button>
           </div>
 
           <h1 className="wf-title" style={{ color: "#fff", fontSize: "clamp(2.4rem, min(5.2vw, 9svh), 4.75rem)", textShadow: "0 2px 40px rgba(0,0,0,0.5)" }}>
@@ -105,10 +107,6 @@ function Hero({ headline, onCycleHeadline }) {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 8, alignItems: "center" }}>
             <a href="#agent" data-open-brief className="wf-btn wf-btn--accent">Plan Your Event <Icon name="arrow-right" size={18} /></a>
             <a href="#marketplace" className="wf-btn wf-btn--ghost-light">Explore Equipment</a>
-            <button className="wf-btn" style={{ background: "transparent", color: "#fff", border: "none", height: 52, paddingLeft: 4 }}>
-              <span style={{ width: 40, height: 40, borderRadius: 999, display: "grid", placeItems: "center", background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.28)", marginRight: 4 }}><Icon name="play" size={15} style={{ marginLeft: 2 }} /></span>
-              Watch showreel
-            </button>
           </div>
         </div>
 
@@ -150,9 +148,9 @@ function ServiceChoice() {
   const [active, setActive] = useState(1);
   useLucide();
   const levels = [
-    { icon: "package", tag: "01", t: "Rent equipment only", d: "Browse the marketplace, book by the day, and pick up or arrange your own delivery. Full control, lowest cost.", pts: ["Self-service catalog", "Pick-up or delivery", "Pay per day"], img: "assets/event-private.png", pos: "left" },
-    { icon: "wrench", tag: "02", t: "Rent with delivery & installation", d: "We bring it, build it, and make sure everything runs. You handle the vision, we handle the rig.", pts: ["Delivered to venue", "Pro installation", "On-site support"], img: "assets/event-festival-aerial.png", pos: "center" },
-    { icon: "sparkles", tag: "03", t: "Full A-to-Z event production", d: "Design, build, staff, run, and dismantle. One team, one quote, end to end.", pts: ["Concept & design", "Crew & coordination", "Run & teardown"], popular: true, img: "assets/event-festival-stage.png", pos: "center" },
+    { icon: "package", tag: "01", t: "Rent equipment only", d: "Browse the marketplace, book by the day, and pick up or arrange your own delivery. Full control, lowest cost.", pts: ["Self-service catalog", "Pick-up or delivery", "Pay per day"], img: "assets/event-private.webp", pos: "left" },
+    { icon: "wrench", tag: "02", t: "Rent with delivery & installation", d: "We bring it, build it, and make sure everything runs. You handle the vision, we handle the rig.", pts: ["Delivered to venue", "Pro installation", "On-site support"], img: "assets/event-festival-aerial.webp", pos: "center" },
+    { icon: "sparkles", tag: "03", t: "Full A-to-Z event production", d: "Design, build, staff, run, and dismantle. One team, one quote, end to end.", pts: ["Concept & design", "Crew & coordination", "Run & teardown"], popular: true, img: "assets/event-festival-stage.webp", pos: "center" },
   ];
   return (
     <section id="services" className="wf-section wf-light">
@@ -211,7 +209,7 @@ function ServiceChoice() {
               <span className="wf-eyebrow">Configure in one tap</span>
               <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 22, lineHeight: 1.1, textTransform: "uppercase", letterSpacing: "-0.01em", color: "var(--text-strong)" }}>Set your service level</h3>
               <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)", lineHeight: 1.55 }}>This choice carries through the whole flow — marketplace, 3D preview, and your quote.</p>
-              <Button variant="primary" size="md" iconRight={<Icon name="arrow-right" size={16} />} style={{ alignSelf: "flex-start", marginTop: 4 }}>Request a quote</Button>
+              <Button variant="primary" size="md" iconRight={<Icon name="arrow-right" size={16} />} style={{ alignSelf: "flex-start", marginTop: 4 }} data-open-brief>Request a quote</Button>
               <MotionNote style={{ marginTop: 4 }}>Selected row gets a 2px voltage ring</MotionNote>
             </div>
             <ServiceOptionSelector />

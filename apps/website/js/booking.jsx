@@ -204,12 +204,12 @@
   /* ---------------- imagery fallback (catalog without photos yet) ---------------- */
 
   const CATEGORY_ART = {
-    "sound-systems": "assets/event-festival-stage.png", "speakers-amplifiers": "assets/event-festival-stage.png", lighting: "assets/event-festival-stage.png",
-    "led-screens": "assets/event-corporate.png", video: "assets/event-corporate.png", "stages-trusses": "assets/event-festival-aerial.png",
-    "tents-structures": "assets/event-festival-aerial.png", furniture: "assets/event-private.png", "tables-chairs": "assets/event-private.png",
-    decoration: "assets/event-private.png", "cables-accessories": "assets/event-corporate.png",
+    "sound-systems": "assets/event-festival-stage.webp", "speakers-amplifiers": "assets/event-festival-stage.webp", lighting: "assets/event-festival-stage.webp",
+    "led-screens": "assets/event-corporate.webp", video: "assets/event-corporate.webp", "stages-trusses": "assets/event-festival-aerial.webp",
+    "tents-structures": "assets/event-festival-aerial.webp", furniture: "assets/event-private.webp", "tables-chairs": "assets/event-private.webp",
+    decoration: "assets/event-private.webp", "cables-accessories": "assets/event-corporate.webp",
   };
-  const categoryArt = (slug) => CATEGORY_ART[slug] || "assets/event-corporate.png";
+  const categoryArt = (slug) => CATEGORY_ART[slug] || "assets/event-corporate.webp";
   function imageFor(eq) {
     if (eq.image && eq.image.url) return eq.image.url;
     return categoryArt(eq.category && eq.category.slug);
