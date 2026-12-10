@@ -18,8 +18,9 @@ Routes (details and curl examples: `docs/api/public.md`):
 
 | Method | Path | SQL used |
 | --- | --- | --- |
-| GET | `/api/v1/public/catalog?category&q&featured&page&pageSize` | `equipment` + categories / pricing / images, storage signed URLs |
+| GET | `/api/v1/public/catalog?category&q&featured&page&pageSize` | `equipment` + categories / pricing / images (permanent photo URLs) |
 | GET | `/api/v1/public/equipment/{slug}` | same + attributes |
+| GET | `/api/v1/public/images/{id}` | `equipment_images` + item visibility, then the file from the private bucket |
 | POST | `/api/v1/public/availability` | `check_availability_many` |
 | POST | `/api/v1/public/quote` | `price_rental_line` per line + default `tax_rates` |
 | POST | `/api/v1/public/rental-requests` | `submit_rental_request` (source WEBSITE, ip, user agent, consent metadata) |

@@ -174,7 +174,8 @@ export const updateAttribute = z.object({
 });
 
 export const IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
-export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+/** The hosting platform rejects request bodies over 4.5 MB, so anything larger never reaches the API. The admin resizes photos before upload. */
+export const IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 export const updateImage = z.object({
   altText: optText(200),
   isPrimary: z.boolean().optional(),

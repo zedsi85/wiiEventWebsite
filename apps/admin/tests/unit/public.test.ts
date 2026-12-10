@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { publicApi } from "@wiievent/validation";
+import { catalog, publicApi } from "@wiievent/validation";
 import {
-  buildQuote, createSignedUrlCache, mapAvailability, orderImages, periodLiteral, pickCurrentPricing, sanitizeSearch, toPublicPricing, tunisToday,
+  buildQuote, mapAvailability, orderImages, periodLiteral, pickCurrentPricing, publicImageUrl, sanitizeSearch, toPublicPricing, tunisToday,
+  PUBLIC_IMAGE_CACHE_CONTROL,
 } from "@/server/modules/public/lib";
+import { fitWithin, renameForType, UPLOAD_MAX_EDGE } from "@/lib/image-file";
 
 const EQ = "00000000-0000-4000-8000-000000000301";
 const EQ2 = "00000000-0000-4000-8000-000000000305";
@@ -118,38 +120,52 @@ describe("public schemas — event brief, availability, catalog", () => {
   });
 });
 
-describe("signed URL cache", () => {
-  it("signs misses in one batch, serves hits from memory for 30 minutes, then re-signs", async () => {
-    let t = 0;
-    const sign = vi.fn(async (_bucket: string, paths: string[], expiresIn: number) => Object.fromEntries(paths.map((p) => [p, `https://cdn/${p}?exp=${expiresIn}&t=${t}`])));
-    const cache = createSignedUrlCache({ sign, now: () => t });
-    const first = await cache.getMany("equipment-images", ["a.jpg", "b.jpg", "a.jpg"]);
-    expect(sign).toHaveBeenCalledTimes(1);
-    expect(sign).toHaveBeenCalledWith("equipment-images", ["a.jpg", "b.jpg"], 3600);
-    expect(first["a.jpg"]).toBe("https://cdn/a.jpg?exp=3600&t=0");
+describe("equipment photo addresses", () => {
+  const id = "00000000-0000-4000-8000-0000000000aa";
 
-    t = 29 * 60_000;
-    expect(await cache.get("equipment-images", "a.jpg")).toBe("https://cdn/a.jpg?exp=3600&t=0");
-    expect(sign).toHaveBeenCalledTimes(1);
-
-    t = 31 * 60_000;
-    expect(await cache.get("equipment-images", "a.jpg")).toBe(`https://cdn/a.jpg?exp=3600&t=${31 * 60_000}`);
-    expect(sign).toHaveBeenCalledTimes(2);
+  it("builds a permanent address that does not depend on storage paths or expiring tokens", () => {
+    expect(publicImageUrl("https://admin.wiievent.com", id)).toBe(`https://admin.wiievent.com/api/v1/public/images/${id}`);
+    expect(publicImageUrl("https://admin.wiievent.com/", id)).toBe(`https://admin.wiievent.com/api/v1/public/images/${id}`);
+    expect(publicImageUrl("http://localhost:3000", id)).not.toMatch(/token|sign/);
   });
 
-  it("keys entries per bucket and does not cache failures", async () => {
-    const sign = vi.fn(async (bucket: string, paths: string[]) => Object.fromEntries(paths.map((p) => [p, bucket === "broken" ? null : `u:${bucket}/${p}`])));
-    const cache = createSignedUrlCache({ sign });
-    expect(await cache.get("broken", "x.jpg")).toBeNull();
-    expect(await cache.get("broken", "x.jpg")).toBeNull();
-    expect(sign).toHaveBeenCalledTimes(2);
-    expect(await cache.get("other", "x.jpg")).toBe("u:other/x.jpg");
-    expect(cache.size()).toBe(1);
+  it("is publicly cacheable for a day", () => {
+    expect(PUBLIC_IMAGE_CACHE_CONTROL).toContain("public");
+    expect(PUBLIC_IMAGE_CACHE_CONTROL).toContain("max-age=86400");
+    expect(PUBLIC_IMAGE_CACHE_CONTROL).toContain("s-maxage=86400");
   });
 
-  it("survives a throwing signer", async () => {
-    const cache = createSignedUrlCache({ sign: async () => { throw new Error("storage down"); } });
-    expect(await cache.get("b", "p")).toBeNull();
+  it("accepts only a uuid as image id", () => {
+    expect(publicApi.imageParam.safeParse({ id }).success).toBe(true);
+    expect(publicApi.imageParam.safeParse({ id: "../../etc/passwd" }).success).toBe(false);
+  });
+});
+
+describe("photo preparation before upload", () => {
+  it("scales the longest edge down to the limit and keeps the aspect ratio", () => {
+    expect(fitWithin(4032, 3024)).toEqual({ width: 1600, height: 1200, scaled: true });
+    expect(fitWithin(3024, 4032)).toEqual({ width: 1200, height: 1600, scaled: true });
+    expect(fitWithin(6000, 100, 1600)).toEqual({ width: 1600, height: 27, scaled: true });
+  });
+
+  it("never enlarges a small photo", () => {
+    expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600, scaled: false });
+    expect(fitWithin(UPLOAD_MAX_EDGE, 900)).toEqual({ width: UPLOAD_MAX_EDGE, height: 900, scaled: false });
+  });
+
+  it("keeps at least one pixel on the short edge", () => {
+    expect(fitWithin(100_000, 10, 1600)).toEqual({ width: 1600, height: 1, scaled: true });
+  });
+
+  it("renames the file for the encoded type", () => {
+    expect(renameForType("IMG_0042.HEIC", "image/webp")).toBe("IMG_0042.webp");
+    expect(renameForType("table.haute.png", "image/jpeg")).toBe("table.haute.jpg");
+    expect(renameForType("noext", "image/png")).toBe("noext.png");
+    expect(renameForType(".jpg", "image/webp")).toBe("photo.webp");
+  });
+
+  it("keeps the server limit below the 4.5 MB request cap of the hosting platform", () => {
+    expect(catalog.IMAGE_MAX_BYTES).toBeLessThan(4.5 * 1024 * 1024);
   });
 });
 
@@ -167,8 +183,8 @@ describe("catalog & quote helpers", () => {
   });
 
   it("orders images primary-first and sanitises search terms", () => {
-    const imgs = [{ storage_bucket: "b", storage_path: "2", alt_text: null, is_primary: false, sort_order: 0 }, { storage_bucket: "b", storage_path: "1", alt_text: null, is_primary: true, sort_order: 5 }];
-    expect(orderImages(imgs).map((i) => i.storage_path)).toEqual(["1", "2"]);
+    const imgs = [{ id: "2", alt_text: null, is_primary: false, sort_order: 0 }, { id: "1", alt_text: null, is_primary: true, sort_order: 5 }];
+    expect(orderImages(imgs).map((i) => i.id)).toEqual(["1", "2"]);
     expect(sanitizeSearch("led,(wall)%")).toBe("led wall");
     expect(sanitizeSearch(" ,, ")).toBeUndefined();
   });

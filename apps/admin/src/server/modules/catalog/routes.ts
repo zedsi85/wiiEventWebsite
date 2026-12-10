@@ -90,7 +90,7 @@ export const listImages = defineRoute({
   handler: ({ db, params }) => svc.listImages(db, params.id),
 });
 export const uploadImage = defineRoute({
-  method: "POST", path: "/api/v1/equipment/{id}/images", summary: "Upload an image (multipart: file, altText?, isPrimary?) — PNG/JPEG/WebP ≤ 10 MB", tags: eqTags, permission: WRITE, params: idParam,
+  method: "POST", path: "/api/v1/equipment/{id}/images", summary: "Upload an image (multipart: file, altText?, isPrimary?) — PNG/JPEG/WebP ≤ 4 MB", tags: eqTags, permission: WRITE, params: idParam,
   audit: { action: "equipment.image.upload", entityType: "equipment" },
   handler: async ({ db, params, req }) => {
     let form: FormData;

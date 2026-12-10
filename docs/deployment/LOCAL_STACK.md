@@ -90,6 +90,7 @@ http.server unless they already run (`reuseExistingServer`). Specs in `apps/admi
 | --- | --- |
 | `admin-customers.spec.ts` | login → dashboard → customers list → create customer → find it in the list → open it |
 | `website-booking.spec.ts` #1 | live catalog → equipment detail modal → add 20 chairs → dates → availability + live quote → contact form → BOOKING request; asserts the request via `GET /api/v1/rentals/requests?q=<number>` (admin session) **and** SQL (source WEBSITE, items, `rentalRequestAck` e-mail log) |
+| `equipment-photos.spec.ts` | New equipment dialog with an 18 MB photo → stored once as a ≤ 1600 px WebP primary image → permanent public URL (type, cache header, dimensions) → website card, detail view and saved cart use it → 404 once the item is deactivated |
 | `website-booking.spec.ts` #2 | nav "Plan Your Event" → 3-step brief → submit; asserts the `event_briefs` row in SQL |
 
 Environment overrides: `E2E_ADMIN_URL`, `E2E_WEBSITE_URL`, `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`,

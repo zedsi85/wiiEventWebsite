@@ -3,62 +3,6 @@
  */
 import { dec, roundMoney, toMoneyString } from "@wiievent/shared/money";
 
-/* ───────────────────────── Signed URL cache ───────────────────────── */
-
-export type SignFn = (bucket: string, paths: string[], expiresInSeconds: number) => Promise<Record<string, string | null>>;
-
-export interface SignedUrlCacheOptions {
-  sign: SignFn;
-  /** How long a signed URL is served from memory (default 30 min). Must be shorter than the URL lifetime. */
-  ttlMs?: number;
-  /** Lifetime of the signed URL itself (default 1 h). */
-  expiresInSeconds?: number;
-  now?: () => number;
-  maxEntries?: number;
-}
-
-/**
- * Per-process cache of storage signed URLs. URLs are signed for 1 h and reused for 30 min,
- * so a cached URL always has at least 30 min of validity left when handed to a browser.
- * Failed signatures are not cached.
- */
-export function createSignedUrlCache(opts: SignedUrlCacheOptions) {
-  const ttlMs = opts.ttlMs ?? 30 * 60_000;
-  const expiresIn = opts.expiresInSeconds ?? 3600;
-  const now = opts.now ?? Date.now;
-  const maxEntries = opts.maxEntries ?? 5000;
-  const entries = new Map<string, { url: string; expiresAt: number }>();
-
-  async function getMany(bucket: string, paths: string[]): Promise<Record<string, string | null>> {
-    const out: Record<string, string | null> = {};
-    const misses: string[] = [];
-    const t = now();
-    for (const p of new Set(paths)) {
-      const hit = entries.get(`${bucket}/${p}`);
-      if (hit && hit.expiresAt > t) out[p] = hit.url;
-      else misses.push(p);
-    }
-    if (misses.length) {
-      let signed: Record<string, string | null> = {};
-      try { signed = await opts.sign(bucket, misses, expiresIn); } catch { signed = {}; }
-      if (entries.size + misses.length > maxEntries) entries.clear();
-      for (const p of misses) {
-        const url = signed[p] ?? null;
-        out[p] = url;
-        if (url) entries.set(`${bucket}/${p}`, { url, expiresAt: t + ttlMs });
-      }
-    }
-    return out;
-  }
-
-  return {
-    getMany,
-    async get(bucket: string, path: string): Promise<string | null> { return (await getMany(bucket, [path]))[path] ?? null; },
-    clear: () => entries.clear(),
-    size: () => entries.size,
-  };
-}
-
 /* ───────────────────────── Catalog mapping ───────────────────────── */
 
 export interface PricingRow {
@@ -85,7 +29,19 @@ export function toPublicPricing(row: PricingRow | null) {
   return { currency: row.currency, daily: m(row.daily_price, row.currency)!, weekend: m(row.weekend_price, row.currency), weekly: m(row.weekly_price, row.currency), deposit: m(row.deposit_amount, row.currency)! };
 }
 
-export interface ImageRow { storage_bucket: string; storage_path: string; alt_text: string | null; is_primary: boolean; sort_order: number }
+export interface ImageRow { id: string; alt_text: string | null; is_primary: boolean; sort_order: number }
+
+/**
+ * Address of an equipment photo for the website. It never changes for a given image, so browsers and the
+ * CDN can cache it and a cart saved in the browser keeps showing its photos. The bytes stay in a private
+ * bucket and are served by `GET /api/v1/public/images/{id}`.
+ */
+export function publicImageUrl(appUrl: string, imageId: string): string {
+  return `${appUrl.replace(/\/+$/, "")}/api/v1/public/images/${imageId}`;
+}
+
+/** Photos are immutable (a replacement is a new image with a new id): cached for a day by browsers and the CDN. */
+export const PUBLIC_IMAGE_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400";
 
 /** Primary image first, then by sort order. */
 export function orderImages<T extends ImageRow>(rows: T[] | null | undefined): T[] {

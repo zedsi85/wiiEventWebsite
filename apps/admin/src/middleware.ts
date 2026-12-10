@@ -28,5 +28,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Public equipment photos carry no session and are served from the CDN cache: skip the session refresh.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|api/v1/public/images/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

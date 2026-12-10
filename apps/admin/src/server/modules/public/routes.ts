@@ -8,6 +8,8 @@ import * as svc from "./service";
 
 const tags = ["public"];
 const browse = { limit: 300, windowSeconds: 600, keyBy: "ip" as const };
+/** Photos are cached by the CDN and by browsers, so only a first view of each one reaches this limit. */
+const images = { limit: 900, windowSeconds: 600, keyBy: "ip" as const };
 const interactive = { limit: 120, windowSeconds: 600, keyBy: "ip" as const };
 const submission = { limit: 10, windowSeconds: 600, keyBy: "ip" as const };
 
@@ -16,7 +18,7 @@ const meta = (req: Request, ip: string): svc.RequestMeta => ({ ip, userAgent: re
 export const publicCatalog = defineRoute({
   method: "GET", path: "/api/v1/public/catalog", auth: "public", tags, rateLimit: browse,
   summary: "Website catalog: active rentable equipment with TND pricing, primary image and category counts",
-  description: "Returns `{ data, categories, page, pageSize, total, totalPages }`. Image URLs are signed for 1 h.",
+  description: "Returns `{ data, categories, page, pageSize, total, totalPages }`. Image URLs are permanent (`/api/v1/public/images/{id}`).",
   query: publicApi.catalogQuery,
   handler: ({ db, query }) => svc.listCatalog(db, query),
 });
@@ -26,6 +28,14 @@ export const publicEquipment = defineRoute({
   summary: "Public equipment detail (attributes, images, pricing, minimum rental days)",
   params: publicApi.slugParam, response: publicApi.publicEquipmentDetail,
   handler: ({ db, params }) => svc.getEquipmentBySlug(db, params.slug),
+});
+
+export const publicImage = defineRoute({
+  method: "GET", path: "/api/v1/public/images/{id}", auth: "public", tags, rateLimit: images,
+  summary: "Equipment photo (binary PNG, JPEG or WebP)",
+  description: "Permanent address of one photo, cacheable for a day. Serves only photos of active, rentable equipment; anything else is 404.",
+  params: publicApi.imageParam,
+  handler: ({ db, params }) => svc.getPublicImage(db, params.id),
 });
 
 export const publicAvailability = defineRoute({

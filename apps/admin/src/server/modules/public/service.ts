@@ -6,38 +6,43 @@ import { rentalDays } from "@wiievent/shared/dates";
 import { toMoneyString } from "@wiievent/shared/money";
 import type { publicApi } from "@wiievent/validation";
 import type { z } from "zod";
-import { supabaseService } from "@/lib/supabase/server";
+import { publicEnv } from "@/lib/env";
 import { throwIfError } from "@/server/http/errors";
 import { acknowledgeSubmission } from "./acknowledge";
 import {
-  buildQuote, createSignedUrlCache, mapAvailability, orderImages, periodLiteral, pickCurrentPricing, sanitizeSearch, toPublicPricing, tunisToday,
+  buildQuote, mapAvailability, orderImages, periodLiteral, pickCurrentPricing, publicImageUrl, sanitizeSearch, toPublicPricing, tunisToday,
+  PUBLIC_IMAGE_CACHE_CONTROL,
   type ImageRow, type PricingRow,
 } from "./lib";
 
 type Db = TypedSupabaseClient;
 type Out<T extends z.ZodType> = z.output<T>;
 
-/* ───────────────────────── Signed image URLs (1 h, cached 30 min per process) ───────────────────────── */
+/* ───────────────────────── Images ───────────────────────── */
 
-const imageUrls = createSignedUrlCache({
-  sign: async (bucket, paths, expiresIn) => {
-    const { data, error } = await supabaseService().storage.from(bucket).createSignedUrls(paths, expiresIn);
-    if (error || !data) return {};
-    const out: Record<string, string | null> = {};
-    for (const row of data) if (row.path) out[row.path] = row.error ? null : row.signedUrl;
-    return out;
-  },
-});
+const toPublicImage = (img: ImageRow, fallbackAlt: string) => ({ url: publicImageUrl(publicEnv().NEXT_PUBLIC_APP_URL, img.id), alt: img.alt_text ?? fallbackAlt });
 
-async function signImages(rows: ImageRow[]): Promise<Map<ImageRow, string | null>> {
-  const byBucket = new Map<string, ImageRow[]>();
-  for (const r of rows) byBucket.set(r.storage_bucket, [...(byBucket.get(r.storage_bucket) ?? []), r]);
-  const result = new Map<ImageRow, string | null>();
-  await Promise.all([...byBucket.entries()].map(async ([bucket, list]) => {
-    const urls = await imageUrls.getMany(bucket, list.map((r) => r.storage_path));
-    for (const r of list) result.set(r, urls[r.storage_path] ?? null);
-  }));
-  return result;
+const SERVED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+/**
+ * Bytes of one equipment photo. Only photos of equipment the website may show are served (active,
+ * rentable, in an active category); anything else is a 404, exactly like the catalog.
+ */
+export async function getPublicImage(db: Db, imageId: string): Promise<Response> {
+  const { data, error } = await db.from("equipment_images")
+    .select("storage_bucket,storage_path,mime_type,equipment:equipment!inner(is_active,is_rentable,category:equipment_categories!inner(is_active))")
+    .eq("id", imageId).maybeSingle();
+  if (error) throw errors.internal(error.message);
+  const row = data as unknown as { storage_bucket: string; storage_path: string; mime_type: string | null; equipment: { is_active: boolean; is_rentable: boolean; category: { is_active: boolean } } } | null;
+  if (!row || !row.equipment.is_active || !row.equipment.is_rentable || !row.equipment.category.is_active) throw errors.notFound("Image", imageId);
+
+  const file = await db.storage.from(row.storage_bucket).download(row.storage_path);
+  if (file.error || !file.data) throw errors.notFound("Image", imageId);
+  const type = row.mime_type && SERVED_IMAGE_TYPES.includes(row.mime_type) ? row.mime_type : "application/octet-stream";
+  return new Response(file.data.stream(), {
+    status: 200,
+    headers: { "Content-Type": type, "Content-Length": String(file.data.size), "Cache-Control": PUBLIC_IMAGE_CACHE_CONTROL, "Cross-Origin-Resource-Policy": "cross-origin" },
+  });
 }
 
 /* ───────────────────────── Catalog ───────────────────────── */
@@ -46,7 +51,7 @@ const SUMMARY_SELECT =
   "id,slug,name,short_description,tracking_type,requires_operator,unit,min_rental_days,is_featured," +
   "category:equipment_categories!inner(id,name,slug,is_active)," +
   "equipment_pricing(currency,daily_price,weekend_price,weekly_price,deposit_amount,valid_from,valid_to,is_active)," +
-  "equipment_images(storage_bucket,storage_path,alt_text,is_primary,sort_order)";
+  "equipment_images(id,alt_text,is_primary,sort_order)";
 
 interface SummaryRow {
   id: string; slug: string; name: string; short_description: string | null; tracking_type: "SERIALIZED" | "BULK"; requires_operator: boolean;
@@ -78,12 +83,10 @@ export async function listCatalog(db: Db, q: Out<typeof publicApi.catalogQuery>)
   const [{ data, error, count }, categories] = await Promise.all([query, listCategories(db)]);
   if (error) throw errors.internal(error.message);
   const rows = (data ?? []) as unknown as SummaryRow[];
-  const primaries = rows.map((r) => orderImages(r.equipment_images)[0]).filter((x): x is ImageRow => Boolean(x));
-  const urls = await signImages(primaries);
   const today = tunisToday();
   const items = rows.map((r) => {
     const img = orderImages(r.equipment_images)[0];
-    return toSummary(r, img ? { url: urls.get(img) ?? null, alt: img.alt_text ?? r.name } : null, today);
+    return toSummary(r, img ? toPublicImage(img, r.name) : null, today);
   });
   return { ...paginated(items, count ?? 0, q), categories };
 }
@@ -107,9 +110,7 @@ export async function getEquipmentBySlug(db: Db, slug: string) {
   if (error) throw errors.internal(error.message);
   if (!data) throw errors.notFound("Equipment", slug);
   const row = data as unknown as SummaryRow & { description: string | null; brand: string | null; model: string | null; setup_minutes: number; equipment_attributes: { name: string; value: string; unit: string | null; sort_order: number }[] };
-  const ordered = orderImages(row.equipment_images);
-  const urls = await signImages(ordered);
-  const images = ordered.map((img) => ({ url: urls.get(img) ?? null, alt: img.alt_text ?? row.name }));
+  const images = orderImages(row.equipment_images).map((img) => toPublicImage(img, row.name));
   return {
     ...toSummary(row, images[0] ?? null, tunisToday()),
     description: row.description, brand: row.brand, model: row.model, setupMinutes: row.setup_minutes,

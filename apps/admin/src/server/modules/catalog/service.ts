@@ -356,7 +356,7 @@ export async function uploadImage(db: Db, equipmentId: string, form: FormData) {
   if (!file || typeof file === "string") throw errors.validation("Attach an image in the `file` field");
   const mime = file.type;
   if (!(catalog.IMAGE_MIME_TYPES as readonly string[]).includes(mime)) throw errors.validation("Only PNG, JPEG or WebP images are accepted");
-  if (file.size > catalog.IMAGE_MAX_BYTES) throw errors.validation("Image is larger than 10 MB");
+  if (file.size > catalog.IMAGE_MAX_BYTES) throw errors.validation("Image is larger than 4 MB");
   if (file.size === 0) throw errors.validation("Image is empty");
   const eq = checked(await db.from("equipment").select("id").eq("id", equipmentId).maybeSingle());
   if (!eq) throw errors.notFound("Equipment", equipmentId);

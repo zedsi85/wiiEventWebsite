@@ -7,6 +7,8 @@ import { Pencil, Plus, Wand2 } from "lucide-react";
 import { Button, Checkbox, Dialog, DialogContent, DialogTrigger, Field, Input, Select, Textarea } from "@wiievent/ui";
 import { api } from "@/lib/api-client";
 import { slugify, suggestSku } from "@/components/catalog/utils";
+import { uploadEquipmentImage } from "@/components/catalog/image-upload";
+import { PhotoPicker } from "@/components/catalog/photo-picker";
 import { opt, stockErrorMessage } from "@/components/inventory/feedback";
 
 export interface CategoryOption { id: string; name: string; parent_id: string | null; is_active: boolean }
@@ -36,6 +38,7 @@ export function CreateEquipmentButton({ categories, canPrice }: { categories: Ca
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [skuTouched, setSkuTouched] = useState(false);
+  const [photos, setPhotos] = useState<File[]>([]);
   const options = useMemo(() => categoryTreeOptions(categories).filter((c) => c.is_active), [categories]);
   const shownSku = skuTouched ? sku : name ? suggestSku(name) : "";
 
@@ -52,9 +55,15 @@ export function CreateEquipmentButton({ categories, canPrice }: { categories: Ca
         pricing: canPrice && daily ? { dailyPrice: daily, weekendPrice: opt(fd.get("weekendPrice")), weeklyPrice: opt(fd.get("weeklyPrice")), monthlyPrice: opt(fd.get("monthlyPrice")), depositAmount: opt(fd.get("depositAmount")) ?? "0" } : undefined,
       };
       const res = await api.post<{ data: { id: string } }>("/api/v1/equipment", body, { idempotencyKey: crypto.randomUUID() });
-      toast.success("Equipment created");
-      setOpen(false); setName(""); setSku(""); setSkuTouched(false);
-      router.push(`/rental/catalog/${res.data.id}`);
+      // The item exists from here on: a photo that fails is reported, never a reason to create the item twice.
+      let failed = 0;
+      for (const photo of photos) {
+        try { await uploadEquipmentImage(res.data.id, photo); } catch (err) { failed++; toast.error(`${photo.name}: ${stockErrorMessage(err)}`); }
+      }
+      if (failed) toast.warning("Equipment created, but not every photo was saved. Add the missing ones here.");
+      else toast.success(photos.length ? "Equipment created with its photos" : "Equipment created");
+      setOpen(false); setName(""); setSku(""); setSkuTouched(false); setPhotos([]);
+      router.push(`/rental/catalog/${res.data.id}${failed ? "?tab=images" : ""}`);
     } catch (err) { setError(stockErrorMessage(err)); } finally { setBusy(false); }
   };
 
@@ -82,6 +91,9 @@ export function CreateEquipmentButton({ categories, canPrice }: { categories: Ca
               <Field label="Brand / model" htmlFor="eq-brand"><div className="flex gap-2"><Input id="eq-brand" name="brand" placeholder="Brand" /><Input name="model" placeholder="Model" aria-label="Model" /></div></Field>
               <Field label="Short description" htmlFor="eq-sd" className="sm:col-span-2"><Input id="eq-sd" name="shortDescription" maxLength={300} /></Field>
               <Field label="Description" htmlFor="eq-desc" className="sm:col-span-2"><Textarea id="eq-desc" name="description" rows={3} /></Field>
+              <Field label="Photos" className="sm:col-span-2" hint="Customers see these on the website; the first one is the main photo. Large photos are resized automatically.">
+                <PhotoPicker files={photos} onChange={setPhotos} disabled={busy} />
+              </Field>
             </div>
             <div className="flex flex-wrap gap-6"><Checkbox name="isFeatured" label="Featured on the website" /><Checkbox name="requiresOperator" label="Requires an operator" /></div>
             {canPrice ? (

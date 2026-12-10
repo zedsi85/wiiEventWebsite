@@ -25,6 +25,7 @@ export const catalogQuery = z.object({
 export type CatalogQuery = z.output<typeof catalogQuery>;
 
 export const slugParam = z.object({ slug });
+export const imageParam = z.object({ id: uuid });
 
 export const publicPricing = z.object({
   currency: z.string(),

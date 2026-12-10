@@ -32,7 +32,7 @@ curl -s 'http://localhost:3000/api/v1/public/catalog?category=lighting&pageSize=
     "shortDescription": "PAR LED 18×10 W", "category": { "id": "…", "name": "Lighting", "slug": "lighting" },
     "trackingType": "BULK", "requiresOperator": false, "unit": "piece", "minRentalDays": 1, "isFeatured": true,
     "pricing": { "currency": "TND", "daily": "25.000", "weekend": "42.000", "weekly": "110.000", "deposit": "80.000" },
-    "image": { "url": "https://…/storage/v1/object/sign/equipment-images/…?token=…", "alt": "…" }
+    "image": { "url": "https://admin.wiievent.com/api/v1/public/images/<imageId>", "alt": "…" }
   }],
   "categories": [{ "id": "…", "name": "Lighting", "slug": "lighting", "icon": "lightbulb", "count": 3 }],
   "page": 1, "pageSize": 2, "total": 3, "totalPages": 2
@@ -40,14 +40,23 @@ curl -s 'http://localhost:3000/api/v1/public/catalog?category=lighting&pageSize=
 ```
 
 `pricing` is the current active TND row (same rule as `app.current_pricing`), `null` when the item has no price
-(show "price on request"). `image` is the primary image (or first by sort order) as a storage **signed URL valid
-1 h**, cached in memory per server process for 30 min; `null` when the item has no photo. `categories[].count`
+(show "price on request"). `image` is the primary image (or first by sort order) as a **permanent URL**
+(`/api/v1/public/images/{id}`, below); `null` when the item has no photo. `categories[].count`
 counts the whole public catalog (not the current filter).
 
 ## GET `/api/v1/public/equipment/{slug}`
 
 Summary fields + `description`, `brand`, `model`, `setupMinutes`, `attributes[] {name, value, unit}`, `images[] {url, alt}`.
 `404 NOT_FOUND` for unknown, inactive or non-rentable items.
+
+## GET `/api/v1/public/images/{id}`
+
+The bytes of one equipment photo (`image/png`, `image/jpeg` or `image/webp`), streamed from the private
+`equipment-images` bucket. The address never changes for a given image, so it is safe to keep in a saved cart.
+`Cache-Control: public, max-age=86400, s-maxage=86400`: browsers and the CDN keep it for a day, so a photo that was
+deleted, or whose item was taken off the website, can still be served from cache for up to a day.
+`404 NOT_FOUND` when the image does not exist or its item is inactive, non-rentable or in an inactive category.
+Rate limit: 900 requests / 10 min per IP (only uncached requests count). The session middleware skips this path.
 
 ```bash
 curl -s http://localhost:3000/api/v1/public/equipment/par-led-rgbw
