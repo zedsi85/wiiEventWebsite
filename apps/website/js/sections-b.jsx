@@ -18,10 +18,10 @@ function Marketplace() {
     { t: "Hospitality", n: 51, icon: "concierge-bell", img: "assets/event-corporate.png", pos: "left" },
   ];
   const items = [
-    { title: "LED Video Wall 4×3m", category: "LED Screens", supplier: "Lumen Stage Co.", price: "$240", availability: "available", img: "assets/event-corporate.png", location: "Tunis", rating: 4.9, verified: true },
-    { title: "Moving Head Light Kit", category: "Lighting", supplier: "Halo Productions", price: "$120", availability: "available", img: "assets/event-festival-stage.png", location: "Tunis", rating: 4.8, verified: true },
-    { title: "Modular Stage Deck 6×4", category: "Stages", supplier: "BuildUp Events", price: "$380", availability: "limited", img: "assets/event-festival-aerial.png", location: "Sousse", rating: 4.7, verified: false },
-    { title: "Luxury Lounge Set", category: "Furniture", supplier: "Maison Décor", price: "$95", availability: "available", img: "assets/event-private.png", location: "Tunis", rating: 5.0, verified: true },
+    { title: "LED Video Wall 4×3m", category: "LED Screens", supplier: "Wii Event", price: "$240", availability: "available", img: "assets/event-corporate.png", location: "Tunis", rating: 4.9, verified: true },
+    { title: "Moving Head Light Kit", category: "Lighting", supplier: "Wii Event", price: "$120", availability: "available", img: "assets/event-festival-stage.png", location: "Tunis", rating: 4.8, verified: true },
+    { title: "Modular Stage Deck 6×4", category: "Stages", supplier: "Wii Event", price: "$380", availability: "limited", img: "assets/event-festival-aerial.png", location: "Sousse", rating: 4.7, verified: false },
+    { title: "Luxury Lounge Set", category: "Furniture", supplier: "Wii Event", price: "$95", availability: "available", img: "assets/event-private.png", location: "Tunis", rating: 5.0, verified: true },
   ];
   return (
     <section id="marketplace" className="wf-section wf-light-alt">
@@ -30,7 +30,7 @@ function Marketplace() {
           <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 640 }}>
             <SectionIndex n="03" label="Equipment Marketplace" />
             <h2 className="wf-title" style={{ fontSize: "var(--fs-h1)" }}>Rent anything<br />your event needs.</h2>
-            <p className="wf-sub">A curated catalog from verified suppliers — book by the day, filter by city, compare availability in real time.</p>
+            <p className="wf-sub">Our own stock — book by the day and check availability in real time.</p>
           </div>
           <a href="#marketplace"><Button variant="secondary" iconRight={<Icon name="arrow-right" size={16} />}>Browse all categories</Button></a>
         </Reveal>

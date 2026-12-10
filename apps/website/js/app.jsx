@@ -70,7 +70,6 @@ function App() {
       <WiiAgent />
       <HowItWorks />
       <FeaturedSetups />
-      <SupplierCTA />
       <Trust />
       <FinalCTA />
       <Footer />

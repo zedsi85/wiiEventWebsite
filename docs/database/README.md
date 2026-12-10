@@ -4,7 +4,7 @@ PostgreSQL on Supabase. Everything lives in version-controlled SQL under `supaba
 
 | Path | Purpose |
 | --- | --- |
-| `supabase/migrations/2026110300000N_<domain>.sql` | Ordered, additive migrations. Applied by `supabase db push` (hosted) or `supabase start` (local), and by `scripts/db/reset.mjs` (tests). |
+| `supabase/migrations/<timestamp>_<domain>.sql` | Ordered, additive migrations. Applied by `supabase db push` (hosted) or `supabase start` (local), and by `scripts/db/reset.mjs` (tests). |
 | `supabase/seed.sql` | Development/staging reference data (warehouse, categories, 20 equipment items with pricing and stock, suppliers, vehicles, staff, customers). Never applied to production. |
 | `supabase/tests/00_supabase_shim.sql` | Test-only shim that recreates `auth.*`, roles and a minimal `storage` schema on plain Postgres. |
 | `scripts/db/*.mjs` | Test-database tooling: `up` (Docker container), `reset` (recreate + shim + migrations + seed), `migrate` (apply new), `sql` (ad-hoc), `gen-types` (Supabase TypeScript types), `schema-doc` (regenerates `SCHEMA.md`). |
@@ -34,6 +34,7 @@ PostgreSQL on Supabase. Everything lives in version-controlled SQL under `supaba
 | 18 | events | `assign_event_brief`, `decline_event_brief`, `reject_event_proposal`, `revise_event_budget`, `approve_event_budget`, budget estimate trigger |
 | 19 | operations | fix: partly received purchase orders can now reach RECEIVED; `receive_purchase_order` per-line receipts |
 | 20 | finance | fix: cancelling a payment allocated to a supplier bill; `cancel_payment`, `transition_supplier_bill`, `payables_aging`, `vat_summary`, profitability list functions, expense transition guard |
+| 21 | audit_read_grant | fix: `grant select on audit_logs to authenticated` (0001 revoked it, so the `audit_select` policy never applied and Audit logs / Activity failed with "permission denied") |
 
 ## Rules
 

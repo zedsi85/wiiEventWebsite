@@ -113,7 +113,7 @@ function WiiAgent() {
         <Reveal style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <SectionIndex n="06" label="Wii Agent" />
           <Badge tone="pulse" appearance="soft" dot>AI event planner</Badge>
-          <h2 className="wf-title" style={{ fontSize: "clamp(2.4rem,4.6vw,4rem)" }}>Plan your event<br />with <span className="wf-kicker">Wii Agent</span>.</h2>
+          <h2 className="wf-title" style={{ fontSize: "clamp(2rem,3.6vw,3.1rem)" }}>Plan your event<br />with <span className="wf-kicker">Wii Agent</span>.</h2>
           <p className="wf-sub" style={{ color: "rgba(255,255,255,0.78)" }}>Describe your event in a few words and let Wii Agent suggest the right equipment, services, layouts, and setup options — then turn it into a quote.</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 4 }}>
             {[["message-square-text", "Describe it in plain language"], ["wand-sparkles", "Get a tailored equipment bundle"], ["receipt-text", "Budget range + quote, instantly"]].map(([ic, tx]) => (

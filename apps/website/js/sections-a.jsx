@@ -18,7 +18,7 @@ function Nav({ headline, onCycleHeadline }) {
   useLucide();
   const links = [
     ["Equipment", "#marketplace"], ["Event Services", "#services"], ["3D Preview", "#preview3d"],
-    ["Wii Agent", "#agent"], ["Suppliers", "#suppliers"], ["About", "#trust"], ["Contact", "#cta"],
+    ["Wii Agent", "#agent"], ["About", "#trust"], ["Contact", "#cta"],
   ];
   return (
     <header style={{
@@ -57,7 +57,7 @@ function Nav({ headline, onCycleHeadline }) {
 function Hero({ headline, onCycleHeadline }) {
   useLucide();
   const cards = [
-    { icon: "package", t: "Equipment Rental", d: "8 categories, verified suppliers", href: "#marketplace" },
+    { icon: "package", t: "Equipment Rental", d: "Our own stock, booked by the day", href: "#marketplace" },
     { icon: "wrench", t: "Full Event Setup", d: "Delivery, install & dismantle", href: "#services" },
     { icon: "scan-line", t: "3D Space Preview", d: "Drop equipment into your venue", href: "#preview3d" },
     { icon: "music", t: "Festival & Corporate", d: "Production at any scale", href: "#events" },
@@ -82,7 +82,7 @@ function Hero({ headline, onCycleHeadline }) {
       <span className="hero-vrail">Tunis · TN<span style={{ color: "var(--wf-accent)" }}>◆</span>Est. 2019</span>
 
       <div style={{ position: "relative", zIndex: 4, maxWidth: 1320, margin: "0 auto", width: "100%" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 920 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 820 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <span className="wf-eyebrow" style={{ color: "rgba(255,255,255,0.7)" }}>— The Event Specialists</span>
             <Badge tone="success" appearance="soft" dot>Available · Tunis</Badge>
@@ -91,13 +91,13 @@ function Hero({ headline, onCycleHeadline }) {
             </button>
           </div>
 
-          <h1 className="wf-title" style={{ color: "#fff", fontSize: "clamp(3.1rem, 7.4vw, 6.6rem)", textShadow: "0 2px 40px rgba(0,0,0,0.5)" }}>
+          <h1 className="wf-title" style={{ color: "#fff", fontSize: "clamp(2.4rem, min(5.2vw, 9svh), 4.75rem)", textShadow: "0 2px 40px rgba(0,0,0,0.5)" }}>
             {headline.lines.map((ln, i) => (
               <span key={i} style={{ display: "block", color: i === headline.accentLine ? "var(--wf-accent)" : "#fff" }}>{ln}</span>
             ))}
           </h1>
 
-          <p style={{ margin: 0, fontSize: "clamp(1.05rem,1.5vw,1.3rem)", lineHeight: 1.5, color: "rgba(255,255,255,0.82)", maxWidth: "56ch", textWrap: "pretty" }}>
+          <p style={{ margin: 0, fontSize: "clamp(1rem,1.3vw,1.15rem)", lineHeight: 1.5, color: "rgba(255,255,255,0.82)", maxWidth: "56ch", textWrap: "pretty" }}>
             From equipment rental to full production, Wii Event gives you the tools, people, and technology to bring your event vision to life.
           </p>
           <Diamonds items={["Rent", "Design", "Preview", "Produce"]} style={{ color: "rgba(255,255,255,0.72)", fontSize: 13 }} />
@@ -113,7 +113,7 @@ function Hero({ headline, onCycleHeadline }) {
         </div>
 
         {/* Floating service card rail */}
-        <div className="hero-rail" style={{ marginTop: 52 }}>
+        <div className="hero-rail" style={{ marginTop: 36 }}>
           {cards.map((c, i) => (
             <Reveal key={c.t} delay={i * 90} as="a" href={c.href || "#services"} className="hero-scard">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -130,10 +130,8 @@ function Hero({ headline, onCycleHeadline }) {
         </div>
 
         {/* trust strip */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20, flexWrap: "wrap", marginTop: 30, paddingTop: 22, borderTop: "1px solid rgba(255,255,255,0.10)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20, flexWrap: "wrap", marginTop: 22, paddingTop: 18, borderTop: "1px solid rgba(255,255,255,0.10)" }}>
           <div className="hero-trust">
-            <span className="stat"><b>320+</b><span>Verified suppliers</span></span>
-            <span className="sep">◆</span>
             <span className="stat"><b>4,800+</b><span>Listings live</span></span>
             <span className="sep">◆</span>
             <span className="stat"><b>1,200+</b><span>Events produced</span></span>

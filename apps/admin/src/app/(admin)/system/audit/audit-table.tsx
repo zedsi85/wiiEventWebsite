@@ -43,7 +43,7 @@ export function AuditTable(props: { rows: Row[]; total: number; page: number; pa
       searchPlaceholder="Search table or row id…"
       filters={<FilterSelect param="table" label="Table" options={TABLES.map((t) => ({ value: t, label: t }))} />}
       columns={[
-        { key: "occurred_at", header: "When", sortable: true, cell: (r) => <span className="num text-xs">{r.when}</span> },
+        { key: "occurred_at", header: "When", sortable: true, cell: (r) => <span className="num whitespace-nowrap text-xs">{r.when}</span> },
         { key: "actor", header: "Actor", cell: (r) => <span className="text-xs">{r.actor}</span> },
         { key: "table_name", header: "Table", sortable: true, cell: (r) => <span className="font-mono text-[11.5px]">{r.table}</span> },
         { key: "op", header: "Operation", cell: (r) => <Badge tone={r.operation === "DELETE" ? "danger" : r.operation === "INSERT" ? "success" : "voltage"}>{r.operation}</Badge> },

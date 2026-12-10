@@ -1,9 +1,8 @@
 /* ============================================================
    Wii Event Wireframe — Sections D
-   Featured Setups (08) · Supplier CTA (09) · Trust (10)
+   Featured Setups (08) · Trust (09)
    Final CTA (11) · Footer
    ============================================================ */
-const { SupplierCard } = window.WiiEventDesignSystem_37bcec;
 
 /* ---------------- 08 · FEATURED SETUPS ---------------- */
 function FeaturedSetups() {
@@ -49,56 +48,11 @@ function FeaturedSetups() {
   );
 }
 
-/* ---------------- 09 · SUPPLIER / PARTNER CTA ---------------- */
-function SupplierCTA() {
-  useLucide();
-  const suppliers = [
-    { name: "Lumen Stage Co.", specialty: "Lighting & LED", rating: 4.9, reviews: 212, location: "Tunis", listings: 48 },
-    { name: "Maison Décor", specialty: "Decoration & Scenography", rating: 5.0, reviews: 134, location: "Tunis", listings: 31 },
-    { name: "SonicPro", specialty: "Sound & Staging", rating: 4.8, reviews: 98, location: "Sousse", listings: 22 },
-  ];
-  const stats = [["320+", "Verified suppliers"], ["4,800+", "Listings live"], ["1,200+", "Events produced"]];
-  return (
-    <section id="suppliers" className="wf-section wf-light">
-      <div className="wf-wrap">
-        <div className="wf-supplier-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 44, alignItems: "center" }}>
-          <Reveal style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <SectionIndex n="09" label="Suppliers & Partners" />
-            <h2 className="wf-title" style={{ fontSize: "var(--fs-h1)" }}>List your gear.<br /><span className="wf-kicker">Reach every host.</span></h2>
-            <p className="wf-sub">Put your equipment in front of brands, agencies, and private clients planning real events. You manage stock and pricing — we bring the demand.</p>
-            <div style={{ display: "flex", gap: 28, flexWrap: "wrap", margin: "4px 0" }}>
-              {stats.map(([n, l]) => (
-                <div key={l} style={{ display: "flex", flexDirection: "column" }}>
-                  <span style={{ fontFamily: "var(--font-display)", fontWeight: 900, fontSize: 30, color: "var(--text-strong)" }}>{n}</span>
-                  <span style={{ fontSize: 13, color: "var(--text-muted)" }}>{l}</span>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-              <Button variant="primary" iconRight={<Icon name="arrow-right" size={16} />}>List Your Equipment</Button>
-              <Button variant="secondary">Become a Partner</Button>
-            </div>
-          </Reveal>
-
-          <Reveal delay={120} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <CinematicMedia image="assets/event-festival-aerial.png" alt="Live production" pos="center" radius="var(--radius-xl)" fade="strong" style={{ gridColumn: "1 / -1", height: 150 }} reel reelLabel="Supplier reel">
-              <span style={{ position: "absolute", left: 16, bottom: 14, fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 17, textTransform: "uppercase", letterSpacing: "-0.01em", color: "#fff" }}>4,800+ listings live</span>
-            </CinematicMedia>
-            {suppliers.map((sp) => (
-              <SupplierCard key={sp.name} name={sp.name} specialty={sp.specialty} verified rating={sp.rating} reviews={sp.reviews} location={sp.location} listings={sp.listings} style={sp.specialty === "Sound & Staging" ? { gridColumn: "1 / -1" } : {}} />
-            ))}
-          </Reveal>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------------- 10 · TRUST / WHY WII EVENT ---------------- */
+/* ---------------- 09 · TRUST / WHY WII EVENT ---------------- */
 function Trust() {
   useLucide();
   const reasons = [
-    { icon: "badge-check", t: "Verified suppliers", d: "Every vendor vetted for quality and reliability." },
+    { icon: "badge-check", t: "Checked equipment", d: "Maintained and tested by our team before every event." },
     { icon: "wrench", t: "Installation support", d: "We deliver, build, and run it on-site." },
     { icon: "layout-grid", t: "Wide equipment catalog", d: "Lighting, LED, stages, sound, tents, décor." },
     { icon: "drama", t: "Production expertise", d: "From private dinners to full festivals." },
@@ -112,7 +66,7 @@ function Trust() {
       <ArtBg variant="shapes" style={{ opacity: 0.5 }} />
       <div className="wf-wrap">
         <Reveal style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 44, maxWidth: 700 }}>
-          <SectionIndex n="10" label="Why Wii Event" />
+          <SectionIndex n="09" label="Why Wii Event" />
           <h2 className="wf-title">One platform.<br /><span className="wf-kicker">Total trust.</span></h2>
           <Diamonds items={["Verified", "Insured", "On-time", "End-to-end"]} style={{ color: "rgba(255,255,255,0.7)" }} />
         </Reveal>
@@ -136,7 +90,7 @@ function Trust() {
 function FinalCTA() {
   useLucide();
   return (
-    <section id="cta" className="wf-dark" style={{ position: "relative", padding: "clamp(80px,12vw,160px) clamp(20px,5vw,80px)", overflow: "hidden", textAlign: "center" }}>
+    <section id="cta" className="wf-dark" style={{ position: "relative", padding: "clamp(64px,8vw,112px) clamp(20px,5vw,80px)", overflow: "hidden", textAlign: "center" }}>
       <div className="hero-media" style={{ zIndex: 0 }}><img className="kb" src="assets/event-festival-aerial.png" alt="Festival aerial" /></div>
       <div className="hero-grade g-spot" />
       <div className="hero-grade g-tint" />
@@ -147,7 +101,7 @@ function FinalCTA() {
       <span className="cine-reel" style={{ top: "auto", bottom: 18, left: "50%", transform: "translateX(-50%)" }}><span className="rec" /> CTA reel · replace with cinematic footage</span>
       <div className="wf-wrap" style={{ position: "relative", zIndex: 3, display: "flex", flexDirection: "column", alignItems: "center", gap: 24 }}>
         <span className="wf-eyebrow" style={{ color: "var(--wf-accent)" }}>— Let's build it</span>
-        <h2 className="wf-title" style={{ color: "#fff", fontSize: "clamp(2.6rem,6vw,5.5rem)" }}>Ready to build<br />your next event?</h2>
+        <h2 className="wf-title" style={{ color: "#fff", fontSize: "clamp(2.1rem,4.2vw,3.6rem)" }}>Ready to build<br />your next event?</h2>
         <p className="wf-sub" style={{ color: "rgba(255,255,255,0.8)", textAlign: "center", maxWidth: "52ch" }}>Choose your setup, preview your space, and let the right team handle the rest.</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", marginTop: 6 }}>
           <a href="#agent" data-open-brief className="wf-btn wf-btn--accent">Plan Your Event <Icon name="arrow-right" size={18} /></a>
@@ -163,7 +117,7 @@ function Footer() {
   useLucide();
   const cols = [
     ["Platform", ["Equipment", "Event Services", "3D Preview", "Wii Agent"]],
-    ["Company", ["About", "Suppliers", "Careers", "Contact"]],
+    ["Company", ["About", "Careers", "Contact"]],
     ["Resources", ["How it works", "Pricing", "Help center", "Terms"]],
   ];
   return (
@@ -198,4 +152,4 @@ function Footer() {
   );
 }
 
-Object.assign(window, { FeaturedSetups, SupplierCTA, Trust, FinalCTA, Footer });
+Object.assign(window, { FeaturedSetups, Trust, FinalCTA, Footer });

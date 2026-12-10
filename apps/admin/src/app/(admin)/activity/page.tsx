@@ -21,7 +21,7 @@ export default async function ActivityPage() {
               {rows.map((r, i) => (
                 <li key={i} className="flex items-start gap-3 px-5 py-3">
                   <span className="num shrink-0 w-36 text-xs text-muted pt-0.5">{dateTime(r.occurred_at)}</span>
-                  <Badge tone={r.source === "audit" ? "neutral" : "voltage"}>{r.source}</Badge>
+                  <span className="w-20 shrink-0"><Badge tone={r.source === "audit" ? "neutral" : "voltage"}>{r.source}</Badge></span>
                   <div className="min-w-0">
                     <p className="text-sm text-strong">{r.summary}</p>
                     <p className="text-xs text-muted">{r.actor_name ?? "System"}{r.entity_type ? ` · ${r.entity_type}` : ""}{r.entity_id ? ` · ${String(r.entity_id).slice(0, 8)}…` : ""}</p>

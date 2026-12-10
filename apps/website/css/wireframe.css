@@ -29,6 +29,17 @@ button { font-family: inherit; }
 ::selection { background: var(--wf-accent); color: #fff; }
 
 /* ---- Layout primitives ------------------------------------ */
+/* Page scale. The design-system defaults (60 px section titles, 120 px section padding, 20 px intro text)
+   read as a zoomed-in page on laptop screens, so the site uses a tighter scale. */
+:root {
+  --fs-display: clamp(2.6rem, 4.6vw, 4.25rem);
+  --fs-h1: clamp(2rem, 3.3vw, 2.9rem);
+  --fs-h2: clamp(1.6rem, 2.4vw, 2.1rem);
+  --fs-h3: clamp(1.25rem, 1.7vw, 1.5rem);
+  --fs-lead: 1.0625rem;
+  --section-pad-y: clamp(48px, 6vw, 88px);
+}
+
 .wf-section { position: relative; padding: var(--section-pad-y) var(--section-pad-x); overflow: hidden; }
 .wf-wrap { max-width: var(--content-max); margin: 0 auto; position: relative; z-index: 2; }
 .wf-narrow { max-width: var(--content-narrow); margin: 0 auto; }
@@ -261,7 +272,7 @@ body[data-markers="off"] .cine-reel { opacity: 0; }
 /* ============================================================
    HI-FI HERO
    ============================================================ */
-.hero { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; padding: 132px clamp(20px,5vw,80px) 40px; overflow: hidden; }
+.hero { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; padding: 108px clamp(20px,5vw,80px) 32px; overflow: hidden; }
 .hero-media { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #000; }
 .hero-media img, .hero-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hero-media .kb { transform-origin: 60% 40%; animation: wf-hero-kb calc(34s / var(--wf-speed)) var(--ease-in-out) infinite alternate; will-change: transform; }
@@ -373,7 +384,7 @@ body[data-markers="off"] .hero-reel { opacity: 0; }
   .wf-nav-burger { display: inline-flex !important; }
 }
 @media (max-width: 900px) {
-  .wf-supplier-grid, .wf-footer-grid { grid-template-columns: 1fr 1fr !important; }
+  .wf-footer-grid { grid-template-columns: 1fr 1fr !important; }
   .wf-config-grid { grid-template-columns: 1fr !important; }
   .wf-footer-grid > div:first-child { grid-column: 1 / -1; }
   .wf-featured-grid { grid-template-columns: repeat(2, 1fr) !important; grid-auto-rows: 200px !important; }
@@ -381,7 +392,6 @@ body[data-markers="off"] .hero-reel { opacity: 0; }
   .wf-feat.big { grid-row: span 1 !important; }
 }
 @media (max-width: 560px) {
-  .wf-supplier-grid { grid-template-columns: 1fr !important; }
   .wf-featured-grid { grid-template-columns: 1fr !important; }
   .wf-feat.big, .wf-feat.wide { grid-column: span 1 !important; }
 }

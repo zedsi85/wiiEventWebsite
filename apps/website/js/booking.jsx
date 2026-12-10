@@ -589,7 +589,7 @@
                 </div>
               )}
               {pricing.loading && <span className="wb-hint">Checking availability and prices…</span>}
-              {unavailable.length > 0 && <Alert tone="warn">Some items are short for these dates. You can still send a quotation request — we often source extra units from partners.</Alert>}
+              {unavailable.length > 0 && <Alert tone="warn">Some items are short for these dates. You can still send a quotation request — we can often arrange extra units.</Alert>}
             </div>
             <div className="wb-panel-foot">
               <Button variant="accent" full disabled={!ready} onClick={() => setStep("details")} iconRight={<Glyph name="arrow-right" size={16} />}>Continue</Button>
