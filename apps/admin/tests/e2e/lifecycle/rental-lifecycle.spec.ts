@@ -2,6 +2,9 @@
  * Rental lifecycle simulation: catalog and stock setup → website booking → quotation → order and reservations →
  * warehouse checkout and delivery → partial returns with damage and loss → invoice, payment and deposit → close.
  * Every step goes through the HTTP API the admin UI calls, as the role that would do it.
+ * Business rules of migration 0026 are asserted on the way: sales creates the order (stage 4), a damaged bulk unit is
+ * repaired back into stock (6), a kept deposit is deducted from the final invoice (7), an expired quotation stops (9),
+ * operational roles do not see rental prices (10).
  *
  *   cd apps/admin && NODE_OPTIONS=--experimental-websocket npx playwright test tests/e2e/lifecycle/rental-lifecycle.spec.ts
  */
@@ -527,10 +530,8 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     expect((await sales.get(`/api/v1/leads/${S.leadId}`)).data.status).toBe("WON");
     await sales.expectError("POST", `${base}/reject`, 409, { reason: "changed mind" });
 
-    // Sales hands over to the rental manager for the order.
-    const handOver = await sales.raw("POST", `${base}/order`, {});
-    expect(handOver.status).toBe(403);
-    note("sales_manager cannot turn an accepted quotation into an order (needs rental.orders.write); the rental manager does it.");
+    // Roles that neither write quotations nor orders cannot create the order (sales does it in the next stage).
+    for (const a of [technician, wh, accountant]) await a.expectError("POST", `${base}/order`, 403);
 
     await sales.open("/rental/quotations");
     await sales.open(`/rental/quotations/${S.quotationId}`);
@@ -539,9 +540,10 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
 
   /* ═════════════════════════ 4. Order and reservations ═════════════════════════ */
 
-  test("4 · order: deposit, confirmation, reservations, over-booking (rental_manager, accountant)", async () => {
+  test("4 · order: created by sales, deposit, confirmation, reservations, over-booking (sales_manager, rental_manager, accountant)", async () => {
     await warm(ROUTES.order);
-    const made = await rental.post(`/api/v1/rental-quotations/${S.quotationId}/order`, {});
+    // The sales manager turns the accepted quotation into the order; confirming it stays with the rental manager.
+    const made = await sales.post(`/api/v1/rental-quotations/${S.quotationId}/order`, {});
     S.orderId = made.data.id;
     S.orderNumber = made.data.orderNumber;
     expect(made.data.status, "a deposit is due, so the order waits for payment").toBe("PENDING_PAYMENT");
@@ -757,7 +759,7 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
 
   /* ═════════════════════════ 6. Returns ═════════════════════════ */
 
-  test("6 · returns: two vans, one damaged speaker, one missing chair, incidents, repair (warehouse_manager, technical_manager)", async () => {
+  test("6 · returns: two vans, a damaged speaker, a damaged table, a missing chair, incidents, repairs (warehouse_manager, technical_manager)", async () => {
     await warm(ROUTES.returns);
     const O = S.O as string;
     await wh.expectError("POST", `${O}/transition`, 409, { status: "COMPLETED" });
@@ -789,7 +791,9 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
 
     const f1 = (await wh.post(`${R1}/finalize`, {})).data;
     expect(f1.status).toBe("INSPECTED");
-    expect({ damage: mm(f1.damage_charges), missing: mm(f1.missing_charges), late: mm(f1.late_fee) }).toEqual({ damage: 120_000, missing: CHAIR_REPLACEMENT, late: 0 });
+    expect({ damage: mm(f1.damage_charges), missing: mm(f1.missing_charges) }).toEqual({ damage: 120_000, missing: CHAIR_REPLACEMENT });
+    expect(f1.late_fee, "the late fee is a share of the order net: not shown to the warehouse").toBeNull();
+    expect((await sqlQuery<{ late_fee: string }>("select late_fee from public.rental_returns where id = $1", [r1.id]))[0]!.late_fee, "returned on time: no late fee").toBe("0.000");
     await wh.expectError("POST", `${R1}/finalize`, 409, {});
     await wh.expectError("POST", `${R1}/inspect`, 409, { allocationId: chairsB, quantityOk: 16 });
 
@@ -810,23 +814,24 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     const stillOut = await wh.expectError("POST", `${O}/transition`, 409, { status: "COMPLETED" });
     expect(stillOut.message).toMatch(/still checked out/);
 
-    // Second van: the rest, all in good condition.
+    // Second van: the rest; one table has a cracked top (a bulk unit, no asset tag), charged 35 TND.
     const r2 = (await wh.post(`${O}/returns`, { returnedByName: "Chauffeur client", notes: "Second van" })).data;
     expect(r2.id).not.toBe(r1.id);
     expect(r2.status).toBe("RECEIVED");
     const R2 = `${O}/returns/${r2.id}`;
     await wh.post(`${R2}/inspect`, { allocationId: chairsB, quantityOk: 16 });
-    await wh.post(`${R2}/inspect`, { allocationId: tablesAll, quantityOk: 4 });
+    await wh.post(`${R2}/inspect`, { allocationId: tablesAll, quantityOk: 3, quantityDamaged: 1, damageDescription: "Cracked top", repairCostEstimate: "20.000", chargeToCustomer: true, chargeAmount: "35.000" });
     await wh.post(`${R2}/inspect`, { allocationId: spkB, quantityOk: 1, condition: "GOOD" });
     const f2 = (await wh.post(`${R2}/finalize`, {})).data;
-    expect({ damage: mm(f2.damage_charges), missing: mm(f2.missing_charges), late: mm(f2.late_fee) }).toEqual({ damage: 0, missing: 0, late: 0 });
+    expect({ damage: mm(f2.damage_charges), missing: mm(f2.missing_charges) }).toEqual({ damage: 35_000, missing: 0 });
     o = (await wh.get(O)).data;
-    expect(o.incidents.length, "the second return adds no incident").toBe(2);
+    expect(o.incidents.length, "the second return adds the damaged table only").toBe(3);
+    expect(o.incidents.filter((i: any) => i.type === "DAMAGE").map((i: any) => mm(i.charge_amount)).sort((a: number, b: number) => a - b), "damage charges recorded by the warehouse stay visible to it").toEqual([35_000, 120_000]);
     expect(o.returns.length).toBe(2);
     expect(returned()).toEqual({ [S.chairs]: 36, [S.tables]: 10, [S.speakers]: 2 });
     expect(o.allocations.every((a: any) => a.status === "RETURNED")).toBe(true);
     expect(await balance(S.chairs)).toEqual({ total: 39, onHand: 39 });
-    expect(await balance(S.tables)).toEqual({ total: 12, onHand: 12 });
+    expect(await balance(S.tables), "the damaged table is owned but not on the shelf").toEqual({ total: 12, onHand: 11 });
     expect(await balance(S.speakers)).toEqual({ total: 3, onHand: 2 });
     expect(await assetStatus(S.assets[1].id)).toEqual({ status: "IN_STOCK", condition: "GOOD" });
 
@@ -848,16 +853,29 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     expect(await assetStatus(S.assets[0].id)).toEqual({ status: "IN_STOCK", condition: "GOOD" });
     expect(await balance(S.speakers), "the repaired speaker is back on hand").toEqual({ total: 3, onHand: 3 });
 
+    // Repair of the damaged table: a bulk unit has no tag, it waits off the shelf until a Repair maintenance takes it.
+    const waiting = async () => Number((await sqlQuery<{ n: number }>("select public.bulk_units_awaiting_repair($1, $2) as n", [S.tables, S.warehouseId]))[0]!.n);
+    expect(await waiting()).toBe(1);
+    const tableRepair = (await tech.post("/api/v1/inventory/maintenance", {
+      equipmentId: S.tables, warehouseId: S.warehouseId, quantity: 1, kind: "REPAIR", startsAt: at(1, 8), endsAt: at(2, 17), description: `Table top replaced after ${S.orderNumber}`,
+    })).data;
+    expect((await tech.post(`/api/v1/inventory/maintenance/${tableRepair.id}/start`, {})).data.status).toBe("IN_PROGRESS");
+    expect(await balance(S.tables), "the repair takes the unit that is already off the shelf, not a second one").toEqual({ total: 12, onHand: 11 });
+    expect(await waiting()).toBe(0);
+    expect((await tech.post(`/api/v1/inventory/maintenance/${tableRepair.id}/complete`, { outcome: "Top replaced", cost: "20.000" })).data.status).toBe("COMPLETED");
+    expect(await balance(S.tables), "the repaired table is back on hand").toEqual({ total: 12, onHand: 12 });
+
     await wh.open("/rental/returns");
     await wh.open("/rental/returns?tab=incidents");
     await wh.open(`/rental/orders/${S.orderId}`);
+    await tech.open(`/rental/catalog/${S.tables}?tab=stock`);
     await tech.open("/operations/maintenance");
     await tech.open(`/rental/catalog/${S.speakers}?tab=maintenance`);
   });
 
   /* ═════════════════════════ 7. Money ═════════════════════════ */
 
-  test("7 · money: final invoice with charges, payment, deposit settlement (accountant)", async () => {
+  test("7 · money: final invoice with charges, kept deposit deducted from it, payment of the balance (accountant)", async () => {
     await warm(ROUTES.money);
     const O = S.O as string;
     for (const a of [wh, sales, technician]) await a.expectError("POST", `${O}/invoices`, 403, { kind: "FINAL" });
@@ -866,13 +884,13 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     expect(made).toMatchObject({ kind: "FINAL", status: "DRAFT", url: `/finance/invoices/${made.id}` });
     const I = `/api/v1/invoices/${S.invoiceId}`;
 
-    // Order lines plus the two chargeable incidents, VAT 19 % on each.
-    const charges = [lineTotals(1, 120_000), lineTotals(1, CHAIR_REPLACEMENT)];
+    // Order lines plus the three chargeable incidents (speaker, missing chair, table), VAT 19 % on each.
+    const charges = [lineTotals(1, 120_000), lineTotals(1, CHAIR_REPLACEMENT), lineTotals(1, 35_000)];
     const all = [...Object.values(S.expectedLines as Record<string, ReturnType<typeof lineTotals>>), ...charges];
     const exp = { net: sum(all.map((l) => l.net)), tax: sum(all.map((l) => l.tax)), total: sum(all.map((l) => l.total)) };
-    expect(exp).toEqual({ net: 1_106_250, tax: 210_188, total: 1_316_438 });
+    expect(exp).toEqual({ net: 1_141_250, tax: 216_838, total: 1_358_088 });
     let inv = (await accountant.get(I)).data;
-    expect(inv.invoice_items.length).toBe(6);
+    expect(inv.invoice_items.length).toBe(7);
     expect({ net: mm(inv.net_total), tax: mm(inv.tax_total), total: mm(inv.total) }).toEqual(exp);
     expect(inv).toMatchObject({ customer_id: S.customerId, rental_order_id: S.orderId, division: "RENTAL", currency: "TND" });
     let o = (await accountant.get(O)).data;
@@ -897,35 +915,49 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     await accountant.expectError("POST", `${I}/issue`, 409);
     await expectPdf(accountant, (await accountant.get(`${I}/pdf`)).data.url);
 
-    // Payment by bank transfer, allocated to the invoice.
+    // Deposit: the damage and the missing chair (200 TND + VAT = 238) are kept, the rest is refunded.
+    // What is kept is a payment on the final invoice: the customer is not charged for it a second time.
+    const kept = sum(charges.map((c) => c.total));
+    expect(kept).toBe(238_000);
+    await wh.expectError("POST", `${O}/deposit/settle`, 403, { retainAmount: "0" });
+    await accountant.expectError("POST", `${O}/deposit/settle`, 422, { retainAmount: money(S.deposit + 1) });
+    const settled = (await accountant.post(`${O}/deposit/settle`, { retainAmount: money(kept), reason: "Speaker, table and missing chair", refundMethod: "BANK_TRANSFER" })).data;
+    expect(settled.status).toBe("PARTIALLY_RETAINED");
+    expect({ retained: mm(settled.retained_amount), refunded: mm(settled.refunded_amount) }).toEqual({ retained: kept, refunded: S.deposit - kept });
+    const refund = await sqlQuery<{ amount: string; status: string }>("select amount, status from public.payments where rental_deposit_id = $1 and direction = 'OUTBOUND'", [settled.id]);
+    expect(refund.length).toBe(1);
+    expect(mm(refund[0]!.amount)).toBe(S.deposit - kept);
+    o = (await accountant.get(O)).data;
+    expect(o.deposit_status).toBe("PARTIALLY_RETAINED");
+    await accountant.expectError("POST", `${O}/deposit/settle`, 409, { retainAmount: "0" });
+    inv = (await accountant.get(I)).data;
+    expect(inv.status, "the kept deposit is deducted from the final invoice").toBe("PARTIALLY_PAID");
+    expect({ paid: mm(inv.paid_total), due: mm(inv.balance_due) }).toEqual({ paid: kept, due: exp.total - kept });
+    expect(exp.total - kept, "what is left to pay is the rental itself").toBe(S.totals.total);
+    const applied = await sqlQuery<{ amount: string; invoice_id: string; payment_id: string }>("select amount, invoice_id, payment_id from public.deposit_transactions where rental_deposit_id = $1 and type = 'APPLIED_TO_INVOICE'", [settled.id]);
+    expect(applied.length).toBe(1);
+    expect(applied[0]).toMatchObject({ invoice_id: S.invoiceId, payment_id: settled.payment_id });
+    expect(mm(applied[0]!.amount)).toBe(kept);
+    expect(inv.payment_allocations.map((a: any) => [a.payment?.id, mm(a.amount)])).toEqual([[settled.payment_id, kept]]);
+
+    // Payment of the balance by bank transfer. The full invoice amount can no longer be collected.
     await wh.expectError("POST", "/api/v1/payments", 403, { amount: "1", customerId: S.customerId });
-    await accountant.post("/api/v1/payments", {
-      direction: "INBOUND", method: "BANK_TRANSFER", amount: money(exp.total), customerId: S.customerId, rentalOrderId: S.orderId, reference: `VIR-${S.invoiceNumber}`,
-      allocations: [{ invoiceId: S.invoiceId, amount: money(exp.total) }],
-    }, { idempotencyKey: randomUUID() });
+    const payment = (amount: number) => ({
+      direction: "INBOUND", method: "BANK_TRANSFER", amount: money(amount), customerId: S.customerId, rentalOrderId: S.orderId, reference: `VIR-${S.invoiceNumber}`,
+      allocations: [{ invoiceId: S.invoiceId, amount: money(amount) }],
+    });
+    const twicePaid = await accountant.expectError("POST", "/api/v1/payments", 409, payment(exp.total));
+    expect(twicePaid.message).toMatch(/exceed invoice balance/i);
+    await accountant.post("/api/v1/payments", payment(exp.total - kept), { idempotencyKey: randomUUID() });
     inv = (await accountant.get(I)).data;
     expect(inv.status).toBe("PAID");
     expect(mm(inv.paid_total)).toBe(exp.total);
     expect(mm(inv.balance_due)).toBe(0);
     await accountant.expectError("POST", "/api/v1/payments", 409, { direction: "INBOUND", amount: "1.000", customerId: S.customerId, allocations: [{ invoiceId: S.invoiceId, amount: "1.000" }] });
 
-    // Deposit: 50 TND retained, the rest refunded.
-    await wh.expectError("POST", `${O}/deposit/settle`, 403, { retainAmount: "0" });
-    await accountant.expectError("POST", `${O}/deposit/settle`, 422, { retainAmount: money(S.deposit + 1) });
-    const settled = (await accountant.post(`${O}/deposit/settle`, { retainAmount: "50.000", reason: "Cleaning of stained chair covers", refundMethod: "BANK_TRANSFER" })).data;
-    expect(settled.status).toBe("PARTIALLY_RETAINED");
-    expect({ retained: mm(settled.retained_amount), refunded: mm(settled.refunded_amount) }).toEqual({ retained: 50_000, refunded: S.deposit - 50_000 });
-    const refund = await sqlQuery<{ amount: string; status: string }>("select amount, status from public.payments where rental_deposit_id = $1 and direction = 'OUTBOUND'", [settled.id]);
-    expect(refund.length).toBe(1);
-    expect(mm(refund[0]!.amount)).toBe(S.deposit - 50_000);
-    o = (await accountant.get(O)).data;
-    expect(o.deposit_status).toBe("PARTIALLY_RETAINED");
-    await accountant.expectError("POST", `${O}/deposit/settle`, 409, { retainAmount: "0" });
-    note("A retained deposit amount is not linked to any invoice or revenue line: retaining for damage and invoicing the same incident charges the customer twice unless finance compensates by hand.");
-
     const profit = (await accountant.get(`${O}/profitability`)).data;
     expect({ orderNet: mm(profit.orderNet), invoicedNet: mm(profit.invoicedNet), collected: mm(profit.collected), outstanding: mm(profit.outstanding), incidents: mm(profit.incidentCharges) })
-      .toEqual({ orderNet: S.totals.net, invoicedNet: exp.net, collected: exp.total, outstanding: 0, incidents: 165_000 });
+      .toEqual({ orderNet: S.totals.net, invoicedNet: exp.net, collected: exp.total, outstanding: 0, incidents: 200_000 });
 
     await accountant.open(`/finance/invoices/${S.invoiceId}`);
     await accountant.open(`/rental/orders/${S.orderId}`);
@@ -990,7 +1022,7 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
 
   /* ═════════════════════════ 9. Variations ═════════════════════════ */
 
-  test("9 · variations: quotation-only request, rejection, revision, overdue quotation, declined request, calendar and boards", async () => {
+  test("9 · variations: quotation-only request, rejection, revision, expired quotation, declined request, calendar and boards", async () => {
     await warm(ROUTES.website, ROUTES.quotation, ROUTES.order, ROUTES.warehouse);
     await resetRateLimits();
     // A visitor only asks for a price.
@@ -1046,9 +1078,24 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     await sales.post(`${Q3}/send`, {});
     const listed = (await sales.get(`/api/v1/rental-quotations?status=SENT&q=${v3.quotationNumber}`)).data;
     expect(listed.map((x: any) => x.id)).toEqual([v3.id]);
-    const late = await sales.raw("POST", `${Q3}/accept`, { acceptedByName: "Karim", method: "VERBAL" });
-    if (late.status === 201) note("A quotation whose validity date has passed stays SENT and can still be accepted and ordered: there is no expiry job (documented gap) and acceptance does not check valid_until.");
-    expect([201, 409]).toContain(late.status);
+    // Past its validity it can no longer be accepted…
+    const late = await sales.expectError("POST", `${Q3}/accept`, 409, { acceptedByName: "Karim", method: "VERBAL" });
+    expect(late.message).toMatch(/expired on \d{2}\/\d{2}\/\d{4} and can no longer be accepted/);
+    expect((await sales.get(Q3)).data.status).toBe("SENT");
+    // …the daily job marks it EXPIRED (called here the way the job calls it)…
+    const expiredNow = (await sqlQuery<{ n: number }>("select public.expire_overdue_quotations() as n"))[0]!.n;
+    expect(Number(expiredNow)).toBeGreaterThanOrEqual(1);
+    expect((await sales.get(Q3)).data.status).toBe("EXPIRED");
+    expect((await sales.get(`/api/v1/rental-quotations?status=EXPIRED&q=${v3.quotationNumber}`)).data.map((x: any) => x.id)).toEqual([v3.id]);
+    await sales.expectError("POST", `${Q3}/accept`, 409, { acceptedByName: "Karim", method: "VERBAL" });
+    await sales.expectError("POST", `${Q3}/order`, 409);
+    // …and the way forward is a new version with a fresh validity date.
+    const v4 = (await sales.post(`${Q3}/revise`, {})).data;
+    expect(v4.version).toBe(4);
+    const q4 = (await sales.get(`/api/v1/rental-quotations/${v4.id}`)).data;
+    expect(q4).toMatchObject({ status: "DRAFT", version: 4, supersedes_id: v3.id });
+    expect(q4.valid_until > yesterday, "the new version is valid again").toBe(true);
+    expect((await sales.get(Q3)).data.status, "the expired version stays in the history").toBe("EXPIRED");
 
     // A request the company declines: lead lost, and it can no longer be quoted.
     const declinedReq = (await sales.post("/api/v1/rentals/requests", {
@@ -1096,6 +1143,8 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     await sales.open(`/rental/requests/${declinedReq.id}`);
     await sales.open(`/rental/quotations/${v2.id}`);
     await sales.open(`/rental/quotations/${v3.id}`);
+    await sales.open(`/rental/quotations/${v4.id}`);
+    await sales.open("/rental/quotations?status=EXPIRED");
     await sales.open("/rental/quotations?status=REJECTED");
     await rental.open("/rental/calendar");
     await rental.open("/rental/calendar?view=week");
@@ -1121,15 +1170,55 @@ test.describe.serial("Rental lifecycle — website request to closed order", () 
     await technician.expectError("GET", `${O}/profitability`, 403);
     await technician.expectError("POST", "/api/v1/catalog/price", 403, { equipmentId: S.chairs, ...P1 });
     await technician.expectError("GET", `/api/v1/equipment/${S.chairs}/pricing`, 403);
-    const seen = (await technician.get(O)).data;
-    expect(seen.status).toBe("COMPLETED");
-    if (seen.total != null && seen.rental_order_items.some((l: any) => l.unit_price != null)) {
-      note("technician (rental.orders.read) sees unit prices, discounts and totals of rental orders through GET /rental-orders/{id} and the order page; there is no price-free view of an order.");
-    }
-    expect(seen.deposits, "a technician may see the order but the deposit and invoices are not editable by them").toBeDefined();
     await technician.expectError("PATCH", O, 403, { notes: "x" });
     await technician.expectError("POST", `${O}/incidents`, 403, { type: "OTHER", title: "x" });
+
+    // Operational roles read the order without its money: prices, discounts, totals, deposit amounts, invoices.
+    const ORDER_MONEY = ["subtotal", "discount_total", "net_total", "tax_total", "total", "deposit_required"];
+    const LINE_MONEY = ["unit_price", "discount_percent", "discount_amount", "tax_rate_percent", "net", "tax", "total"];
+    const window = `from=${dateOf(at(base))}&to=${dateOf(at(base + 2))}`;
+    for (const a of [technician, wh, tech]) {
+      const seen = (await a.get(O)).data;
+      expect(seen, `${a.role} still reads the operational order`).toMatchObject({ status: "COMPLETED", order_number: S.orderNumber, deposit_status: "PARTIALLY_RETAINED" });
+      for (const k of ORDER_MONEY) expect(seen[k], `${a.role}: order ${k}`).toBeNull();
+      expect(seen.rental_order_items.length).toBe(4);
+      for (const l of seen.rental_order_items) {
+        for (const k of LINE_MONEY) expect(l[k], `${a.role}: line ${k}`).toBeNull();
+        expect(Number(l.quantity), `${a.role} sees quantities`).toBeGreaterThan(0);
+      }
+      expect(seen.deposits.length, `${a.role} sees that a deposit exists`).toBe(1);
+      expect(seen.deposits[0]).toMatchObject({ status: "PARTIALLY_RETAINED", amount: null, retained_amount: null, refunded_amount: null });
+      expect(seen.invoices).toEqual([]);
+      expect(seen.returns.every((r: any) => r.late_fee === null)).toBe(true);
+      for (const figure of [S.totals.total, S.totals.net]) expect(JSON.stringify(seen), `${a.role}: no order amount anywhere in the response`).not.toContain(String(figure / 1000));
+      const listed = (await a.get(`/api/v1/rental-orders?q=${S.orderNumber}`)).data[0];
+      expect(listed).toMatchObject({ id: S.orderId, total: null, net_total: null, deposit_required: null, status: "COMPLETED" });
+      const onCalendar = (await a.get(`/api/v1/rental-orders/calendar?${window}`)).data.find((x: any) => x.id === S.orderId);
+      expect(onCalendar).toMatchObject({ order_number: S.orderNumber, total: null });
+      await a.expectError("GET", `${O}/profitability`, 403);
+    }
+    // The warehouse keeps the damage charges it recorded itself.
+    expect((await wh.get(O)).data.incidents.filter((i: any) => i.type === "DAMAGE").map((i: any) => mm(i.charge_amount)).sort((x: number, y: number) => x - y)).toEqual([35_000, 120_000]);
+    // Commercial and finance roles still see the money.
+    for (const a of [sales, rental, accountant, gm]) {
+      const full = (await a.get(O)).data;
+      expect(mm(full.total), `${a.role} sees the order total`).toBe(S.totals.total);
+      expect(mm(full.rental_order_items[0].unit_price), `${a.role} sees unit prices`).toBeGreaterThan(0);
+      expect(mm(full.deposits[0].amount)).toBe(S.deposit);
+      expect(mm((await a.get(`/api/v1/rental-orders?q=${S.orderNumber}`)).data[0].total)).toBe(S.totals.total);
+    }
+    // And the pages: no total block for the technician, one for the rental manager.
     await technician.open("/rental/orders");
+    await technician.open(`/rental/orders/${S.orderId}`);
+    if (!process.env.RENTAL_SIM_SKIP_PAGES) {
+      const techPage = await technician.page.locator("body").innerText();
+      expect(techPage).toContain(S.orderNumber);
+      expect(techPage, "the technician's order page shows no totals").not.toMatch(/Total TTC|Net \(HT\)/);
+      await rental.open(`/rental/orders/${S.orderId}`);
+      expect(await rental.page.locator("body").innerText(), "the rental manager's order page shows the totals").toMatch(/Total TTC/);
+    }
+    await wh.open("/rental/orders");
+    await wh.open("/rental/calendar");
 
     // Warehouse manager: physical flow only.
     await wh.expectError("GET", "/api/v1/rental-quotations", 403);

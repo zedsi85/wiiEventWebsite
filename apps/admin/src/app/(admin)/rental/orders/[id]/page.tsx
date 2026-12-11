@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { Badge, DescriptionList, PageHeader, Panel, PanelBody, PanelHeader, TBody, TD, TH, THead, TR, Table, cn, statusTone } from "@wiievent/ui";
 import { humanize } from "@wiievent/shared/enums";
 import { requirePermission, hasPermission } from "@/server/auth/session";
-import { getOrder, orderProfitability, pickList } from "@/server/modules/rental/service";
+import { canSeeRentalFinancials, getOrder, orderFor, orderProfitability, pickList } from "@/server/modules/rental/service";
 import { formatAddress } from "@/components/rental/utils";
 import { date, dateTime, money, percent } from "@/lib/format";
 import { ORDER_FLOW, isOverdue, orderStepIndex } from "@/components/rental/utils";
@@ -32,7 +32,9 @@ function Stepper({ status }: { status: string }) {
 export default async function RentalOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { db, actor } = await requirePermission("rental.orders.read");
-  const o = await getOrder(db, id);
+  // Prices, totals, deposit amounts and invoices are blanked for roles that read orders for the operations only.
+  const canMoney = canSeeRentalFinancials(actor);
+  const o = orderFor(actor, await getOrder(db, id));
   const can = (c: string) => hasPermission(actor, c);
   const perms = {
     write: can("rental.orders.write"), confirm: can("rental.orders.confirm"), dispatch: can("rental.orders.dispatch"), ret: can("rental.orders.return"), cancel: can("rental.orders.cancel"),
@@ -56,7 +58,7 @@ export default async function RentalOrderPage({ params }: { params: Promise<{ id
         crumbs={[{ label: "Rental orders", href: "/rental/orders" }, { label: o.order_number }]}
         eyebrow={customer ? `${customer.display_name} · ${customer.customer_number}` : "Rental order"}
         title={o.order_number}
-        meta={<><Badge tone={statusTone(o.status)}>{humanize(o.status)}</Badge>{overdue ? <Badge tone="danger">Return overdue</Badge> : null}{Number(o.deposit_required) > 0 ? <Badge tone={statusTone(o.deposit_status)}>Deposit {humanize(o.deposit_status)}</Badge> : null}</>}
+        meta={<><Badge tone={statusTone(o.status)}>{humanize(o.status)}</Badge>{overdue ? <Badge tone="danger">Return overdue</Badge> : null}{o.deposits.length > 0 || Number(o.deposit_required) > 0 ? <Badge tone={statusTone(o.deposit_status)}>Deposit {humanize(o.deposit_status)}</Badge> : null}</>}
         actions={<OrderActions order={{ id: o.id, status: o.status, number: o.order_number, hasPickList }} perms={perms} />}
       />
       <Stepper status={o.status} />
@@ -75,7 +77,7 @@ export default async function RentalOrderPage({ params }: { params: Promise<{ id
                 { label: "Quotation", value: quotation ? <Link className="text-voltage-600 hover:underline" href={`/rental/quotations/${quotation.id}`}>{quotation.quotation_number} v{quotation.version}</Link> : null },
                 { label: "Confirmed", value: o.confirmed_at ? dateTime(o.confirmed_at) : null },
                 { label: "Dispatched", value: o.dispatched_at ? dateTime(o.dispatched_at) : null },
-                { label: "Payment terms", value: o.payment_terms },
+                ...(canMoney ? [{ label: "Payment terms", value: o.payment_terms }] : []),
                 ...(o.status === "CANCELLED" ? [{ label: "Cancelled", value: `${dateTime(o.cancelled_at)} — ${o.cancellation_reason ?? ""}` }] : []),
               ]} />
             </PanelBody>
@@ -85,7 +87,7 @@ export default async function RentalOrderPage({ params }: { params: Promise<{ id
             <PanelHeader title="Lines" description="Reserved / dispatched / returned counters are maintained by the workflow functions." />
             <PanelBody flush>
               <Table>
-                <THead><tr><TH>Description</TH><TH align="right">Qty</TH><TH align="right">Days</TH><TH align="right">Unit</TH><TH align="right">Net</TH><TH align="right">Reserved</TH><TH align="right">Out</TH><TH align="right">Back</TH></tr></THead>
+                <THead><tr><TH>Description</TH><TH align="right">Qty</TH><TH align="right">Days</TH>{canMoney ? <><TH align="right">Unit</TH><TH align="right">Net</TH></> : null}<TH align="right">Reserved</TH><TH align="right">Out</TH><TH align="right">Back</TH></tr></THead>
                 <TBody>
                   {lines.map((l) => {
                     const eq = l.equipment as { sku: string } | null;
@@ -95,8 +97,7 @@ export default async function RentalOrderPage({ params }: { params: Promise<{ id
                         <TD><span className="block font-semibold text-strong">{l.description}</span>{eq ? <span className="font-mono text-[11px] text-muted">{eq.sku}</span> : <span className="text-[11px] text-muted">Service</span>}</TD>
                         <TD align="right" className="num">{q}</TD>
                         <TD align="right" className="num">{l.days}</TD>
-                        <TD align="right" className="num">{money(l.unit_price, o.currency)}</TD>
-                        <TD align="right" className="num">{money(l.net, o.currency)}</TD>
+                        {canMoney ? <><TD align="right" className="num">{money(l.unit_price, o.currency)}</TD><TD align="right" className="num">{money(l.net, o.currency)}</TD></> : null}
                         <TD align="right" className="num">{l.equipment_id ? <span className={l.reserved_quantity >= q ? "text-[#1E8A5B]" : ""}>{l.reserved_quantity}</span> : "—"}</TD>
                         <TD align="right" className="num">{l.equipment_id ? l.dispatched_quantity : "—"}</TD>
                         <TD align="right" className="num">{l.equipment_id ? <span className={l.dispatched_quantity > 0 && l.returned_quantity < l.dispatched_quantity ? "text-warning-500" : ""}>{l.returned_quantity}</span> : "—"}</TD>
@@ -105,13 +106,13 @@ export default async function RentalOrderPage({ params }: { params: Promise<{ id
                   })}
                 </TBody>
               </Table>
-              <div className="flex justify-end border-t border-line px-5 py-4">
+              {canMoney ? <div className="flex justify-end border-t border-line px-5 py-4">
                 <dl className="w-72 space-y-1.5 text-sm">
                   <div className="flex justify-between"><dt className="text-muted">Net (HT)</dt><dd className="num">{money(o.net_total, o.currency)}</dd></div>
                   <div className="flex justify-between"><dt className="text-muted">VAT</dt><dd className="num">{money(o.tax_total, o.currency)}</dd></div>
                   <div className="flex justify-between border-t border-ink-900 pt-2 text-base font-bold text-strong"><dt>Total TTC</dt><dd className="num">{money(o.total, o.currency)}</dd></div>
                 </dl>
-              </div>
+              </div> : null}
             </PanelBody>
           </Panel>
 
@@ -125,7 +126,7 @@ export default async function RentalOrderPage({ params }: { params: Promise<{ id
         </div>
 
         <div className="space-y-4">
-          <DepositPanel orderId={o.id} currency={o.currency} required={Number(o.deposit_required)} deposits={o.deposits as DepositRow[]} canWrite={perms.deposits} />
+          <DepositPanel orderId={o.id} currency={o.currency} required={Number(o.deposit_required)} deposits={o.deposits as DepositRow[]} canWrite={perms.deposits} showAmounts={canMoney} />
 
           {showFinance ? (
             <Panel>

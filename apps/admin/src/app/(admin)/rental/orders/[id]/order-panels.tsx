@@ -199,7 +199,7 @@ function CheckoutDialog({ orderId, line, reservation, remaining }: { orderId: st
 
 /* ───────────────────────── Returns & inspection ───────────────────────── */
 
-export interface ReturnRow { id: string; status: string; received_at: string | null; late_days: number; late_fee: number; damage_charges: number; missing_charges: number; notes: string | null; equipment_return_id: string | null }
+export interface ReturnRow { id: string; status: string; received_at: string | null; late_days: number; late_fee: number | null; damage_charges: number; missing_charges: number; notes: string | null; equipment_return_id: string | null }
 export interface AllocationRow { id: string; equipmentName: string; assetTag: string | null; quantity: number; quantityReturned: number; status: string; checkedOutAt: string | null }
 export interface InspectionRow { id: string; return_id: string | null; allocation_id: string | null; quantity_ok: number; quantity_damaged: number; quantity_missing: number; result: string; condition: string | null; damage_description: string | null; charge_amount: number | null; inspected_at: string }
 
@@ -221,7 +221,7 @@ export function ReturnsPanel({ orderId, currency, returns, allocations, inspecti
             {returns.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="flex items-center gap-2"><Badge tone={statusTone(r.status)}>{humanize(r.status)}</Badge><span className="text-xs text-muted">{dateTime(r.received_at)}</span>{r.late_days > 0 ? <Badge tone="danger">{r.late_days} day(s) late</Badge> : null}</span>
-                <span className="num text-xs text-muted">late fee {money(r.late_fee, currency)} · damage {money(r.damage_charges, currency)} · missing {money(r.missing_charges, currency)}</span>
+                <span className="num text-xs text-muted">{r.late_fee === null ? "" : `late fee ${money(r.late_fee, currency)} · `}damage {money(r.damage_charges, currency)} · missing {money(r.missing_charges, currency)}</span>
               </li>
             ))}
           </ul>
@@ -305,7 +305,7 @@ function InspectDialog({ orderId, returnId, allocation }: { orderId: string; ret
 
 /* ───────────────────────── Incidents ───────────────────────── */
 
-export interface IncidentRow { id: string; type: string; severity: string; title: string; description: string | null; quantity: number | null; charge_amount: number; charge_to_customer: boolean; invoiced: boolean; resolved_at: string | null; resolution: string | null; occurred_at: string }
+export interface IncidentRow { id: string; type: string; severity: string; title: string; description: string | null; quantity: number | null; charge_amount: number | null; charge_to_customer: boolean; invoiced: boolean; resolved_at: string | null; resolution: string | null; occurred_at: string }
 
 export function IncidentsPanel({ orderId, currency, incidents, lines, canWrite }: { orderId: string; currency: string; incidents: IncidentRow[]; lines: { id: string; description: string }[]; canWrite: boolean }) {
   return (
@@ -322,7 +322,7 @@ export function IncidentsPanel({ orderId, currency, incidents, lines, canWrite }
                   {i.resolved_at ? <p className="mt-1 text-xs text-[#1E8A5B]">Resolved {dateTime(i.resolved_at)}{i.resolution ? ` — ${i.resolution}` : ""}</p> : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  {i.charge_to_customer && Number(i.charge_amount) > 0 ? <span className="num text-sm font-semibold">{money(i.charge_amount, currency)}</span> : <span className="text-xs text-muted">Not charged</span>}
+                  {i.charge_amount === null ? null : i.charge_to_customer && Number(i.charge_amount) > 0 ? <span className="num text-sm font-semibold">{money(i.charge_amount, currency)}</span> : <span className="text-xs text-muted">Not charged</span>}
                   {i.invoiced ? <Badge tone="success">Invoiced</Badge> : null}
                   {canWrite && !i.resolved_at ? <ResolveIncidentButton orderId={orderId} incident={i} /> : null}
                 </div>
@@ -337,9 +337,9 @@ export function IncidentsPanel({ orderId, currency, incidents, lines, canWrite }
 
 /* ───────────────────────── Deposit ───────────────────────── */
 
-export interface DepositRow { id: string; amount: number; currency: string; status: string; method: string | null; received_at: string | null; retained_amount: number; refunded_amount: number; settled_at: string | null; reason: string | null }
+export interface DepositRow { id: string; amount: number | null; currency: string; status: string; method: string | null; received_at: string | null; retained_amount: number | null; refunded_amount: number | null; settled_at: string | null; reason: string | null }
 
-export function DepositPanel({ orderId, currency, required, deposits, canWrite }: { orderId: string; currency: string; required: number; deposits: DepositRow[]; canWrite: boolean }) {
+export function DepositPanel({ orderId, currency, required, deposits, canWrite, showAmounts = true }: { orderId: string; currency: string; required: number; deposits: DepositRow[]; canWrite: boolean; showAmounts?: boolean }) {
   const pending = deposits.find((d) => d.status === "PENDING");
   const held = deposits.find((d) => d.status === "HELD");
   return (
@@ -349,13 +349,13 @@ export function DepositPanel({ orderId, currency, required, deposits, canWrite }
         {Number(required) <= 0 && deposits.length === 0 ? <p className="text-sm text-muted">No deposit required for this order.</p> : null}
         {deposits.map((d) => (
           <div key={d.id} className="rounded-[14px] bg-sunken p-3 text-sm">
-            <div className="flex items-center justify-between"><span className="num text-lg font-bold text-strong">{money(d.amount, d.currency)}</span><Badge tone={statusTone(d.status)}>{humanize(d.status)}</Badge></div>
+            <div className="flex items-center justify-between">{showAmounts ? <span className="num text-lg font-bold text-strong">{money(d.amount, d.currency)}</span> : <span className="text-sm font-semibold text-strong">Deposit</span>}<Badge tone={statusTone(d.status)}>{humanize(d.status)}</Badge></div>
             <p className="mt-1 text-xs text-muted">{d.received_at ? `Received ${dateTime(d.received_at)}${d.method ? ` · ${humanize(d.method)}` : ""}` : "Awaiting payment"}</p>
-            {d.settled_at ? <p className="mt-1 text-xs text-muted num">Settled {dateTime(d.settled_at)} · retained {money(d.retained_amount, d.currency)} · refunded {money(d.refunded_amount, d.currency)}{d.reason ? ` — ${d.reason}` : ""}</p> : null}
+            {d.settled_at ? <p className="mt-1 text-xs text-muted num">Settled {dateTime(d.settled_at)}{showAmounts ? ` · retained ${money(d.retained_amount, d.currency)} · refunded ${money(d.refunded_amount, d.currency)}` : ""}{d.reason ? ` — ${d.reason}` : ""}</p> : null}
           </div>
         ))}
-        {canWrite && pending ? <DepositPaymentDialog orderId={orderId} amount={String(pending.amount)} currency={currency} /> : null}
-        {canWrite && held ? <SettleDepositDialog orderId={orderId} deposit={held} /> : null}
+        {canWrite && showAmounts && pending ? <DepositPaymentDialog orderId={orderId} amount={String(pending.amount)} currency={currency} /> : null}
+        {canWrite && showAmounts && held ? <SettleDepositDialog orderId={orderId} deposit={held} /> : null}
       </PanelBody>
     </Panel>
   );
@@ -406,7 +406,7 @@ function SettleDepositDialog({ orderId, deposit }: { orderId: string; deposit: D
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button size="sm" variant="secondary" className="w-full">Settle deposit</Button></DialogTrigger>
-      <DialogContent title="Settle deposit" description="Retain part of the deposit (damages, late fees); the remainder is refunded as an outbound payment." size="sm">
+      <DialogContent title="Settle deposit" description="What you keep (damages, late fees) is deducted from the final invoice: issue that invoice first and keep at most what is still due on it. The remainder is refunded as an outbound payment." size="sm">
         <form onSubmit={submit} className="space-y-4">
           <Field label="Retain (TND)" htmlFor="sd-ret" hint={`Refund: ${money(refund, deposit.currency)}`}><NumberInput id="sd-ret" min={0} max={Number(deposit.amount)} value={retain} onChange={(e) => setRetain(e.target.value)} /></Field>
           <Field label="Reason" htmlFor="sd-reason"><Input id="sd-reason" name="reason" /></Field>

@@ -8,6 +8,7 @@ import { customerOptions } from "@/server/modules/finance/lookups";
 import { parsePage, str, type SearchParams } from "@/lib/search-params";
 import { money } from "@/lib/format";
 import { InvoicesTable } from "./invoices-table";
+import { CustomerCreditPanel } from "@/components/finance/customer-credit";
 
 export const metadata = { title: "Invoices" };
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <Stat label="Outstanding" value={money(totals.outstanding)} />
         <Stat label="Overdue" value={<span className={Number(totals.overdue) > 0 ? "text-danger-500" : undefined}>{money(totals.overdue)}</span>} />
       </section>
+      {q.customerId ? <div className="mb-4"><CustomerCreditPanel customerId={q.customerId} /></div> : null}
       <InvoicesTable rows={result.data as never} total={result.total} page={result.page} pageSize={result.pageSize} sort={q.sort} order={q.order} customers={customers} />
     </>
   );

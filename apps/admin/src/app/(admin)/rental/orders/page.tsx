@@ -1,7 +1,7 @@
 import { Badge, PageHeader } from "@wiievent/ui";
 import { rental } from "@wiievent/validation";
 import { requirePermission } from "@/server/auth/session";
-import { listOrders, listWarehouses } from "@/server/modules/rental/service";
+import { canSeeRentalFinancials, listOrders, listWarehouses, withoutOrderFinancials } from "@/server/modules/rental/service";
 import { parsePage, str, type SearchParams } from "@/lib/search-params";
 import { OrdersTable, type OrderRow } from "./orders-table";
 
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 export default async function RentalOrdersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const { db } = await requirePermission("rental.orders.read");
+  const { db, actor } = await requirePermission("rental.orders.read");
+  const canMoney = canSeeRentalFinancials(actor);
   const parsed = rental.listOrdersQuery.safeParse({
     ...parsePage(sp, { sort: "starts_at", order: "desc" }), status: str(sp, "status"), customerId: str(sp, "customerId"), warehouseId: str(sp, "warehouseId"),
     from: str(sp, "from"), to: str(sp, "to"), overdue: str(sp, "overdue"),
@@ -31,7 +32,7 @@ export default async function RentalOrdersPage({ searchParams }: { searchParams:
         meta={<><Badge tone="neutral">{result.total} orders</Badge>{overdue ? <Badge tone="danger">{overdue} overdue return{overdue > 1 ? "s" : ""}</Badge> : null}</>}
       />
       <OrdersTable
-        rows={result.data as unknown as OrderRow[]} total={result.total} page={result.page} pageSize={result.pageSize} sort={q.sort} order={q.order}
+        rows={(canMoney ? result.data : result.data.map(withoutOrderFinancials)) as unknown as OrderRow[]} showMoney={canMoney} total={result.total} page={result.page} pageSize={result.pageSize} sort={q.sort} order={q.order}
         warehouses={warehouses.map((w) => ({ value: w.id, label: w.name }))} customer={customer ? { id: customer.id, name: customer.display_name } : null}
       />
     </>

@@ -121,7 +121,8 @@ export const reviseQuotation = defineRoute({
   handler: ({ db, params }) => svc.reviseQuotation(db, params.id),
 });
 export const createOrderFromQuotation = defineRoute({
-  method: "POST", path: "/api/v1/rental-quotations/{id}/order", summary: "Create the rental order from an accepted quotation", tags: qTags, permission: "rental.orders.write", params: idParam, idempotent: true,
+  method: "POST", path: "/api/v1/rental-quotations/{id}/order", summary: "Create the rental order from an accepted quotation (sales or rental manager; confirming stays with rental.orders.confirm)", tags: qTags,
+  permission: ["rental.orders.write", "rental.quotations.write"], params: idParam, idempotent: true,
   audit: { action: "rental.order.create", entityType: "rental_quotation" },
   handler: ({ db, params }) => svc.createOrderFromQuotation(db, params.id),
 });
@@ -134,31 +135,37 @@ export const quotationPdf = defineRoute({
 
 export const listOrders = defineRoute({
   method: "GET", path: "/api/v1/rental-orders", summary: "List rental orders", tags: oTags, permission: "rental.orders.read", query: rental.listOrdersQuery,
-  handler: ({ db, query }) => svc.listOrders(db, query),
+  handler: async ({ db, query, actor }) => {
+    const page = await svc.listOrders(db, query);
+    return svc.canSeeRentalFinancials(actor) ? page : { ...page, data: page.data.map(svc.withoutOrderFinancials) };
+  },
 });
 export const ordersCalendar = defineRoute({
   method: "GET", path: "/api/v1/rental-orders/calendar", summary: "Orders overlapping a date window (calendar)", tags: oTags, permission: "rental.orders.read", query: rental.calendarQuery,
-  handler: ({ db, query }) => svc.ordersCalendar(db, query),
+  handler: async ({ db, query, actor }) => {
+    const orders = await svc.ordersCalendar(db, query);
+    return svc.canSeeRentalFinancials(actor) ? orders : orders.map(svc.withoutOrderFinancials);
+  },
 });
 export const getOrder = defineRoute({
   method: "GET", path: "/api/v1/rental-orders/{id}", summary: "Order with lines, allocations, deposits, returns, incidents, deliveries and invoices", tags: oTags, permission: "rental.orders.read", params: idParam,
-  handler: ({ db, params }) => svc.getOrder(db, params.id),
+  handler: async ({ db, params, actor }) => svc.orderFor(actor, await svc.getOrder(db, params.id)),
 });
 export const updateOrder = defineRoute({
   method: "PATCH", path: "/api/v1/rental-orders/{id}", summary: "Update order notes", tags: oTags, permission: "rental.orders.write", params: idParam,
   body: rental.updateOrder, audit: { action: "rental.order.update", entityType: "rental_order" },
-  handler: ({ db, params, body, actor }) => svc.updateOrder(db, params.id, body, actor!.userId),
+  handler: async ({ db, params, body, actor }) => svc.orderFor(actor, await svc.updateOrder(db, params.id, body, actor!.userId)),
 });
 export const confirmOrder = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/confirm", summary: "Confirm and reserve stock atomically (confirm_rental_order)", tags: oTags, permission: "rental.orders.confirm", params: idParam,
   audit: { action: "rental.order.confirm", entityType: "rental_order" },
-  handler: ({ db, params }) => svc.confirmOrder(db, params.id),
+  handler: async ({ db, params, actor }) => svc.orderFor(actor, await svc.confirmOrder(db, params.id)),
 });
 export const transitionOrder = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/transition", summary: "Move the order through its workflow (transition_rental_order)", tags: oTags,
   permission: ["rental.orders.write", "rental.orders.dispatch", "rental.orders.return", "rental.orders.cancel"], params: idParam, body: rental.transitionOrder,
   audit: { action: "rental.order.transition", entityType: "rental_order" },
-  handler: ({ db, params, body }) => svc.transitionOrder(db, params.id, body),
+  handler: async ({ db, params, body, actor }) => svc.orderFor(actor, await svc.transitionOrder(db, params.id, body)),
 });
 export const orderPickList = defineRoute({
   method: "GET", path: "/api/v1/rental-orders/{id}/pick-list", summary: "Pick list (reservations, on-hand, free serialized assets)", tags: oTags, permission: "rental.orders.read", params: idParam,
@@ -176,7 +183,10 @@ export const checkoutReservation = defineRoute({
 export const openReturn = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/returns", summary: "Open a return (open_rental_return)", tags: oTags, permission: "rental.orders.return", params: idParam,
   body: rental.openReturn, audit: { action: "rental.order.return.open", entityType: "rental_order" },
-  handler: ({ db, params, body }) => svc.openReturn(db, params.id, body),
+  handler: async ({ db, params, body, actor }) => {
+    const r = await svc.openReturn(db, params.id, body);
+    return r && !svc.canSeeRentalFinancials(actor) ? svc.withoutReturnFinancials(r) : r;
+  },
 });
 export const inspectReturn = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/returns/{returnId}/inspect", summary: "Inspect a checked-out allocation (return_allocation)", tags: oTags, permission: "rental.orders.return",
@@ -186,7 +196,10 @@ export const inspectReturn = defineRoute({
 export const finalizeReturn = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/returns/{returnId}/finalize", summary: "Roll up charges and create incidents (finalize_rental_return)", tags: oTags, permission: "rental.orders.return",
   params: rental.returnParams, audit: { action: "rental.order.return.finalize", entityType: "rental_order" },
-  handler: ({ db, params }) => svc.finalizeReturn(db, params.id, params.returnId),
+  handler: async ({ db, params, actor }) => {
+    const r = await svc.finalizeReturn(db, params.id, params.returnId);
+    return r && !svc.canSeeRentalFinancials(actor) ? svc.withoutReturnFinancials(r) : r;
+  },
 });
 export const createIncident = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/incidents", summary: "Record a manual incident", tags: oTags, permission: "rental.incidents.write", params: idParam,
@@ -196,7 +209,10 @@ export const createIncident = defineRoute({
 export const updateIncident = defineRoute({
   method: "PATCH", path: "/api/v1/rental-orders/{id}/incidents/{incidentId}", summary: "Update or resolve an incident", tags: oTags, permission: "rental.incidents.write",
   params: rental.incidentParams, body: rental.updateIncident, audit: { action: "rental.incident.update", entityType: "rental_order" },
-  handler: ({ db, params, body, actor }) => svc.updateIncident(db, params.id, params.incidentId, body, actor!.userId),
+  handler: async ({ db, params, body, actor }) => {
+    const incident = await svc.updateIncident(db, params.id, params.incidentId, body, actor!.userId);
+    return svc.canSeeRentalFinancials(actor) ? incident : svc.withoutIncidentFinancials(incident);
+  },
 });
 export const recordDepositPayment = defineRoute({
   method: "POST", path: "/api/v1/rental-orders/{id}/deposit/payment", summary: "Record the deposit receipt (record_payment with rentalDepositId)", tags: oTags,

@@ -1692,11 +1692,11 @@ test.describe.serial("Event production & operations lifecycle (TND 25,000 corpor
     expect(m((await acc.get(`/api/v1/events/projects/${P}/profitability`)).data.contractValue)).toBe("25000.000");
     expect(m((await sm.get(`/api/v1/events/projects/${P}`)).data.contract_value)).toBe("25000.000");
 
-    // Screens a role has no right to: the page must refuse, not crash.
+    // Screens a role has no right to: the page refuses with the "not part of your role" screen, never crashes.
     for (const [actor, path] of SKIP_SCREENS ? [] : [[tech, "/events/budgets"], [tech, "/events/proposals"], [lm, "/operations/procurement"], [sm, "/events/budgets"]] as const) {
-      const outcome = await openScreen(actor, path).then(() => "opened", (e) => String(e.message));
-      if (/error screen/.test(outcome)) observe(`${actor.role} opening ${path} (no permission) gets the generic "Something went wrong" crash screen instead of an access-denied page (requirePermission throws inside the server component; shared global-error boundary).`);
-      else expect(outcome).not.toBe("opened");
+      await actor.page.goto(`${ADMIN_URL}${path}`, { waitUntil: "domcontentloaded" });
+      await expect(actor.page, `${actor.role} is refused ${path}`).toHaveURL(/\/no-access\?need=/, { timeout: 60_000 });
+      await expect(actor.page.getByRole("heading", { name: "This page is not part of your role" })).toBeVisible();
     }
   });
 });

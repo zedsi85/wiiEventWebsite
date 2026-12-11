@@ -12,7 +12,7 @@ import { isOverdue } from "@/components/rental/utils";
 import { dateTime, money } from "@/lib/format";
 
 export interface OrderRow {
-  id: string; order_number: string; status: string; currency: string; starts_at: string; ends_at: string; return_due_at: string | null; total: number; deposit_required: number; deposit_status: string;
+  id: string; order_number: string; status: string; currency: string; starts_at: string; ends_at: string; return_due_at: string | null; total: number | null; deposit_required: number | null; deposit_status: string;
   delivery_required: boolean; customer: { id: string; display_name: string; customer_number: string } | null; warehouse: { id: string; code: string; name: string } | null;
 }
 
@@ -29,8 +29,8 @@ function CustomerFilter({ customer }: { customer: { id: string; name: string } |
   );
 }
 
-export function OrdersTable(props: { rows: OrderRow[]; total: number; page: number; pageSize: number; sort?: string; order?: "asc" | "desc"; warehouses: { value: string; label: string }[]; customer: { id: string; name: string } | null }) {
-  const { warehouses, customer, ...rest } = props;
+export function OrdersTable(props: { rows: OrderRow[]; total: number; page: number; pageSize: number; sort?: string; order?: "asc" | "desc"; warehouses: { value: string; label: string }[]; customer: { id: string; name: string } | null; showMoney: boolean }) {
+  const { warehouses, customer, showMoney, ...rest } = props;
   return (
     <DataTable<OrderRow>
       {...rest}
@@ -58,8 +58,9 @@ export function OrdersTable(props: { rows: OrderRow[]; total: number; page: numb
         { key: "customer", header: "Customer", cell: (r) => r.customer?.display_name ?? "—" },
         { key: "starts_at", header: "Starts", sortable: true, cell: (r) => <span className="num text-xs">{dateTime(r.starts_at)}</span> },
         { key: "ends_at", header: "Return due", sortable: true, cell: (r) => <span className={`num text-xs ${isOverdue(r) ? "font-semibold text-danger-500" : ""}`}>{dateTime(r.return_due_at ?? r.ends_at)}</span> },
-        { key: "total", header: "Total", sortable: true, align: "right", cell: (r) => <span className="num font-semibold">{money(r.total, r.currency)}</span> },
-        { key: "deposit", header: "Deposit", cell: (r) => Number(r.deposit_required) > 0 ? <Badge tone={statusTone(r.deposit_status)}>{humanize(r.deposit_status)}</Badge> : <span className="text-xs text-neutral-400">None</span> },
+        ...(showMoney ? [{ key: "total", header: "Total", sortable: true, align: "right" as const, cell: (r: OrderRow) => <span className="num font-semibold">{money(r.total, r.currency)}</span> }] : []),
+        // Without the amount, the status tells whether a deposit exists (an order without deposit is WAIVED).
+        { key: "deposit", header: "Deposit", cell: (r) => (r.deposit_required === null ? r.deposit_status !== "WAIVED" : Number(r.deposit_required) > 0) ? <Badge tone={statusTone(r.deposit_status)}>{humanize(r.deposit_status)}</Badge> : <span className="text-xs text-neutral-400">None</span> },
         { key: "status", header: "Status", sortable: true, cell: (r) => <span className="flex flex-wrap gap-1"><Badge tone={statusTone(r.status)}>{humanize(r.status)}</Badge>{isOverdue(r) ? <Badge tone="danger">Overdue</Badge> : null}</span> },
       ]}
     />

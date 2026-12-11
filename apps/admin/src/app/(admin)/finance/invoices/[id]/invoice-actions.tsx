@@ -18,7 +18,8 @@ export interface InvoiceHeader {
   total: number; balance_due: number | null; paid_total: number; credited_total: number; rental_order_id: string | null; event_project_id: string | null;
 }
 interface Perms { write: boolean; issue: boolean; cancel: boolean; payments: boolean }
-interface UnallocatedPayment { id: string; payment_number: string; amount: number; allocated_total: number; received_at: string; method: string; reference: string | null }
+/** A payment that still holds customer credit: `available` = amount − allocated − refunded. */
+interface UnallocatedPayment { id: string; payment_number: string; amount: number; allocated_total: number; available: number; received_at: string; method: string; reference: string | null }
 
 export function InvoiceActions({ inv, perms, accounts, customer, contacts, unallocated, lines }: {
   inv: InvoiceHeader; perms: Perms; accounts: AccountOption[]; customer: { id: string; label: string }; contacts: { id: string; label: string; email: string | null }[];
@@ -76,7 +77,7 @@ function EditHeaderDialog({ inv, contacts }: { inv: InvoiceHeader; contacts: { i
     setBusy(true); setError(null);
     try {
       const body = draft
-        ? { kind: s("kind") ?? undefined, division: s("division") ?? undefined, contactId: s("contactId"), issueDate: s("issueDate"), dueDate: s("dueDate"), paymentTerms: s("paymentTerms"), notes: s("notes"), internalNotes: s("internalNotes") }
+        ? { kind: s("kind") ?? undefined, division: s("division") ?? undefined, contactId: s("contactId"), dueDate: s("dueDate"), paymentTerms: s("paymentTerms"), notes: s("notes"), internalNotes: s("internalNotes") }
         : { internalNotes: s("internalNotes") };
       await api.patch(`/api/v1/invoices/${inv.id}`, body);
       toast.success("Invoice updated"); setOpen(false); router.refresh();
@@ -92,8 +93,7 @@ function EditHeaderDialog({ inv, contacts }: { inv: InvoiceHeader; contacts: { i
               <Field label="Kind" htmlFor="ih-kind"><Select id="ih-kind" name="kind" defaultValue={inv.kind}>{INVOICE_KINDS.map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</Select></Field>
               <Field label="Division" htmlFor="ih-div"><Select id="ih-div" name="division" defaultValue={inv.division}>{BUSINESS_DIVISIONS.map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</Select></Field>
               <Field label="Contact" htmlFor="ih-contact" className="sm:col-span-2"><Select id="ih-contact" name="contactId" defaultValue={inv.contact_id ?? ""}><option value="">—</option>{contacts.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>
-              <Field label="Issue date" htmlFor="ih-issue" hint="Empty = date of issue"><Input id="ih-issue" type="date" name="issueDate" defaultValue={inv.issue_date ?? ""} /></Field>
-              <Field label="Due date" htmlFor="ih-due" hint="Empty = payment terms setting"><Input id="ih-due" type="date" name="dueDate" defaultValue={inv.due_date ?? ""} /></Field>
+              <Field label="Due date" htmlFor="ih-due" hint="Empty = payment terms setting. The invoice is dated the day it is issued." className="sm:col-span-2"><Input id="ih-due" type="date" name="dueDate" defaultValue={inv.due_date ?? ""} /></Field>
               <Field label="Payment terms" htmlFor="ih-terms" className="sm:col-span-2"><Input id="ih-terms" name="paymentTerms" defaultValue={inv.payment_terms ?? ""} maxLength={500} /></Field>
               <Field label="Notes (printed on the invoice)" htmlFor="ih-notes" className="sm:col-span-2"><Textarea id="ih-notes" name="notes" rows={2} defaultValue={inv.notes ?? ""} /></Field>
             </div>
@@ -148,7 +148,7 @@ function AllocateDialog({ inv, payments }: { inv: InvoiceHeader; payments: Unall
   const [error, setError] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState(payments[0]?.id ?? "");
   const p = payments.find((x) => x.id === paymentId);
-  const free = p ? toMil(p.amount) - toMil(p.allocated_total) : 0;
+  const free = p ? toMil(p.available) : 0;
   const [amount, setAmount] = useState(() => ((Math.min(free, toMil(inv.balance_due))) / 1000).toFixed(3));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,11 +161,11 @@ function AllocateDialog({ inv, payments }: { inv: InvoiceHeader; payments: Unall
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button variant="secondary" leftIcon={<Link2 className="h-4 w-4" />}>Allocate payment</Button></DialogTrigger>
-      <DialogContent title="Allocate an existing payment" description={`Balance due ${money(inv.balance_due, inv.currency)}`} size="md">
+      <DialogContent title="Allocate an existing payment" description={`Balance due ${money(inv.balance_due, inv.currency)}. The customer holds ${money(payments.reduce((s, x) => s + x.available, 0), inv.currency)} of credit (unallocated payments).`} size="md">
         <form onSubmit={submit} className="space-y-4">
           <Field label="Unallocated payment" htmlFor="al-p">
-            <Select id="al-p" value={paymentId} onChange={(e) => { setPaymentId(e.target.value); const q = payments.find((x) => x.id === e.target.value); if (q) setAmount((Math.min(toMil(q.amount) - toMil(q.allocated_total), toMil(inv.balance_due)) / 1000).toFixed(3)); }}>
-              {payments.map((x) => <option key={x.id} value={x.id}>{x.payment_number} · {date(x.received_at)} · {humanize(x.method)} · free {money((toMil(x.amount) - toMil(x.allocated_total)) / 1000)}</option>)}
+            <Select id="al-p" value={paymentId} onChange={(e) => { setPaymentId(e.target.value); const q = payments.find((x) => x.id === e.target.value); if (q) setAmount((Math.min(toMil(q.available), toMil(inv.balance_due)) / 1000).toFixed(3)); }}>
+              {payments.map((x) => <option key={x.id} value={x.id}>{x.payment_number} · {date(x.received_at)} · {humanize(x.method)} · free {money(x.available)}</option>)}
             </Select>
           </Field>
           <Field label="Amount to allocate" htmlFor="al-amt"><Input id="al-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="num" /></Field>

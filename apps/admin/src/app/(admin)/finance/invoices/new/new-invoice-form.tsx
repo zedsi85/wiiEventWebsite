@@ -37,7 +37,7 @@ export function NewInvoiceForm({ initialSource, customers, orders, projects, def
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const v = (k: string) => { const x = fd.get(k); return typeof x === "string" && x.trim() ? x.trim() : undefined; };
-    void create({ source: "MANUAL", customerId: v("customerId"), division: v("division"), kind: v("kind"), issueDate: v("issueDate"), dueDate: v("dueDate"), paymentTerms: v("paymentTerms"), notes: v("notes") });
+    void create({ source: "MANUAL", customerId: v("customerId"), division: v("division"), kind: v("kind"), dueDate: v("dueDate"), paymentTerms: v("paymentTerms"), notes: v("notes") });
   };
 
   const project = projects.find((p) => p.id === projectId);
@@ -106,8 +106,7 @@ export function NewInvoiceForm({ initialSource, customers, orders, projects, def
                 </Field>
                 <Field label="Division" required htmlFor="ni-div"><Select id="ni-div" name="division" defaultValue="EVENT_PRODUCTION">{BUSINESS_DIVISIONS.map((d) => <option key={d} value={d}>{humanize(d)}</option>)}</Select></Field>
                 <Field label="Kind" htmlFor="ni-kind"><Select id="ni-kind" name="kind" defaultValue="STANDARD">{INVOICE_KINDS.map((k) => <option key={k} value={k}>{humanize(k)}</option>)}</Select></Field>
-                <Field label="Issue date" hint="Defaults to the day of issue" htmlFor="ni-issue"><Input id="ni-issue" type="date" name="issueDate" /></Field>
-                <Field label="Due date" hint="Defaults to the payment terms setting" htmlFor="ni-due"><Input id="ni-due" type="date" name="dueDate" /></Field>
+                <Field label="Due date" hint="Defaults to the payment terms setting. The invoice is dated the day it is issued." htmlFor="ni-due" className="sm:col-span-2"><Input id="ni-due" type="date" name="dueDate" /></Field>
                 <Field label="Payment terms" htmlFor="ni-terms" className="sm:col-span-2"><Input id="ni-terms" name="paymentTerms" placeholder="Paiement à 30 jours par virement" maxLength={500} /></Field>
                 <Field label="Notes (printed)" htmlFor="ni-notes" className="sm:col-span-2"><Textarea id="ni-notes" name="notes" rows={2} /></Field>
               </div>

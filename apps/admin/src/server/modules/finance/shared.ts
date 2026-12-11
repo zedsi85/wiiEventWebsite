@@ -63,3 +63,11 @@ export function row<T>(value: T | null | undefined, entity = "Record"): T {
   if (value === null || value === undefined) throw errors.notFound(entity);
   return value;
 }
+
+/**
+ * RPC to a function that is newer than the generated database types (20261211000027_finance_rules.sql).
+ * Same call as `db.rpc`, without the compile-time function catalogue.
+ */
+export function rpcUntyped<T>(db: Db, fn: string, args?: Record<string, unknown>): PromiseLike<{ data: T; error: { code?: string; message?: string; details?: string; hint?: string } | null }> {
+  return (db as unknown as { rpc: (f: string, a?: Record<string, unknown>) => PromiseLike<{ data: T; error: { code?: string; message?: string; details?: string; hint?: string } | null }> }).rpc(fn, args);
+}

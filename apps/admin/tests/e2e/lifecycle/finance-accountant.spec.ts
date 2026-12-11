@@ -304,6 +304,14 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     expect({ unit: l1b.unit, discountPercent: Number(l1b.discount_percent), net: M(l1b.net), total: M(l1b.total) }, "partial line update").toEqual({ unit: "jour", discountPercent: 10, net: e1.net, total: e1.total });
     await acc.del(`/api/v1/invoices/${S.invA}/items/${l4.id}`);
     await acc.patch(`/api/v1/invoices/${S.invA}`, { notes: `${TAG} facture A (modifiée)`, internalNotes: "note interne" });
+    // An invoice is dated the day it is issued: the API refuses any other issue date (past or future) and a past due date.
+    const day = (offset: number) => new Date(Date.parse(`${todayTunis()}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+    for (const issueDate of [day(-30), day(7)]) {
+      expect((await acc.expectError("POST", "/api/v1/invoices", 422, { source: "MANUAL", customerId: S.customer.id, division: "RENTAL", issueDate })).message).toMatch(/dated the day it is issued/i);
+      await acc.expectError("PATCH", `/api/v1/invoices/${S.invA}`, 422, { issueDate });
+    }
+    await acc.expectError("PATCH", `/api/v1/invoices/${S.invA}`, 422, { dueDate: day(-1) });
+    expect((await inv(acc, S.invA)).issue_date, "a draft carries no issue date").toBeNull();
     // Validation: zero quantity, discount above 100 %.
     await acc.expectError("POST", `/api/v1/invoices/${S.invA}/items`, 422, { description: "x", quantity: 0, unitPrice: "1.000" });
     await acc.expectError("POST", `/api/v1/invoices/${S.invA}/items`, 422, { description: "x", quantity: 1, unitPrice: "1.000", discountPercent: 150 });
@@ -604,21 +612,55 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     S.p5 = (await acc.post("/api/v1/payments", { direction: "INBOUND", method: "CASH", amount: "50.000", customerId: S.customer.id, accountId: S.cash, reference: `${TAG}-P5`, allocations: [{ invoiceId: S.Dinv.id, amount: "50.000" }] })).data.id;
     const cn3 = (await acc.post(`/api/v1/invoices/${S.Dinv.id}/credit-notes`, { reason: "Annulation après acompte", mode: "FULL" })).data;
     S.cn3 = cn3.id;
-    const cn3Issue = await acc.raw("POST", `/api/v1/credit-notes/${S.cn3}/issue`, {});
-    const d = await inv(acc, S.Dinv.id);
+    await acc.post(`/api/v1/credit-notes/${S.cn3}/issue`);
+    // Customer credit: the invoice is closed at zero and the 50.000 already paid goes back to its payment,
+    // where it stays as unallocated credit (never a negative balance).
+    let d = await inv(acc, S.Dinv.id);
     S.dBalance = M(d.balance_due);
-    if (cn3Issue.status < 300) {
-      expect(d.status).toBe("PAID");
-      expect(M(d.credited_total)).toBe(119_000);
-      if (S.dBalance < 0) note(`Full credit note on a partly paid invoice is accepted and leaves balance_due = ${D(S.dBalance)} (status PAID): the 50.000 already paid becomes a customer credit that no screen or report shows.`);
-    } else note(`Full credit note on a partly paid invoice refused: ${cn3Issue.status} ${cn3Issue.text.slice(0, 200)}`);
+    expect({ status: d.status, paid: M(d.paid_total), credited: M(d.credited_total), balance: M(d.balance_due) }, "invoice D after a full credit note").toEqual({ status: "PAID", paid: 0, credited: 119_000, balance: 0 });
+    let p5 = await pay(acc, S.p5);
+    expect({ status: p5.status, allocated: M(p5.allocated_total), credit: M(p5.available_credit) }).toEqual({ status: "CONFIRMED", allocated: 0, credit: 50_000 });
+    expect(p5.ledger, "the money was received: the ledger line stays").toHaveLength(1);
+    // Visible in finance: the customer's credit is the released 50.000 plus the 50.000 left on the advance P3.
+    let credit = (await acc.get(`/api/v1/finance/customer-credits?customerId=${S.customer.id}`)).data;
+    expect(M(credit.balance)).toBe(100_000);
+    expect(credit.credits.map((c: any) => c.payment_id).sort()).toEqual([S.p3, S.p5].sort());
+    expect(M((await acc.get(`/api/v1/payments/open-items?customerId=${S.customer.id}`)).data.creditBalance)).toBe(100_000);
+    expect((await acc.get(`/api/v1/payments?customerId=${S.customer.id}&unallocated=true`)).data.map((x: any) => x.id).sort()).toEqual([S.p3, S.p5].sort());
+    // Refund part of it: an outbound payment linked to the original one; never more than what is available.
+    await acc.expectError("POST", `/api/v1/payments/${S.p5}/refund`, 422, { amount: "50.001", reason: "trop" });
+    await acc.expectError("POST", `/api/v1/payments/${S.p5}/refund`, 422, { amount: "10.000" }); // a reason is required
+    const refund = (await acc.post(`/api/v1/payments/${S.p5}/refund`, { amount: "30.000", method: "CASH", accountId: S.cash, reason: "Remboursement partiel du trop-perçu" })).data;
+    S.refund1 = refund.id;
+    expect({ direction: refund.direction, status: refund.status, amount: M(refund.amount) }).toEqual({ direction: "OUTBOUND", status: "CONFIRMED", amount: 30_000 });
+    const refundDetail = await pay(acc, S.refund1);
+    expect(refundDetail.refund_of?.id).toBe(S.p5);
+    expect({ type: refundDetail.ledger[0].type, amount: M(refundDetail.ledger[0].amount) }).toEqual({ type: "PAYMENT_OUT", amount: -30_000 });
+    p5 = await pay(acc, S.p5);
+    expect({ refunded: M(p5.refunded_total), credit: M(p5.available_credit) }).toEqual({ refunded: 30_000, credit: 20_000 });
+    // What was refunded cannot be allocated again, and the payment cannot be cancelled under its refund.
+    await acc.expectError("POST", `/api/v1/payments/${S.p5}/allocate`, 409, { invoiceId: S.B.id, amount: "20.001" });
+    await acc.expectError("POST", `/api/v1/payments/${S.p5}/cancel`, 409, { reason: "erreur" });
+    // The refund transfer bounces: cancelling it gives the credit back.
+    await acc.post(`/api/v1/payments/${S.refund1}/cancel`, { reason: "Remboursement rejeté par la banque" });
+    expect(M((await pay(acc, S.p5)).available_credit)).toBe(50_000);
+    // Apply the credit to another invoice of the customer (invoice B) instead.
+    await acc.post(`/api/v1/payments/${S.p5}/allocate`, { invoiceId: S.B.id, amount: "50.000" });
+    expect(M((await inv(acc, S.B.id)).balance_due), "B: 1 309 − 100 − 50 paid − 119 credited").toBe(1_040_000);
+    credit = (await acc.get(`/api/v1/finance/customer-credits?customerId=${S.customer.id}`)).data;
+    expect({ balance: M(credit.balance), payments: credit.credits.map((c: any) => c.payment_id) }).toEqual({ balance: 50_000, payments: [S.p3] });
+    d = await inv(acc, S.Dinv.id);
+    expect(M(d.balance_due)).toBe(0);
+    await acc.open(`/finance/payments/${S.p5}`);
+    await acc.open(`/finance/invoices?customerId=${S.customer.id}`);
+    await expect(acc.page.getByText("Customer credit").first()).toBeVisible();
 
-    // Lists and receivables after the credit notes: only B is still open, for 1 090.000.
+    // Lists and receivables after the credit notes: only B is still open, for 1 040.000.
     const cns = await acc.get(`/api/v1/credit-notes?customerId=${S.customer.id}&pageSize=50`);
-    expect(cns.data.filter((x: any) => x.status === "APPLIED").map((x: any) => x.id).sort()).toEqual([S.cn1, S.cn2, ...(cn3Issue.status < 300 ? [S.cn3] : [])].sort());
+    expect(cns.data.filter((x: any) => x.status === "APPLIED").map((x: any) => x.id).sort()).toEqual([S.cn1, S.cn2, S.cn3].sort());
     const afterOpen = (await acc.get(`/api/v1/invoices?customerId=${S.customer.id}&status=OPEN&pageSize=50`)).data as any[];
     expect(afterOpen.filter((i) => i.id !== S.Dinv.id).map((i) => i.id)).toEqual([S.B.id]);
-    expect(M(afterOpen.find((i) => i.id === S.B.id).balance_due)).toBe(1_090_000);
+    expect(M(afterOpen.find((i) => i.id === S.B.id).balance_due)).toBe(1_040_000);
 
     await acc.open(`/finance/credit-notes/${S.cn1}`);
     await expect(acc.page.getByText(S.cn1Number).first()).toBeVisible();
@@ -781,7 +823,21 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     const cat = (await fm.post("/api/v1/expenses/categories", { code: `sim_${RUN}`, name: `${TAG} catégorie` })).data;
     await fm.patch(`/api/v1/expenses/categories/${cat.id}`, { name: `${TAG} catégorie renommée` });
     await fm.del(`/api/v1/expenses/categories/${cat.id}`);
-    expect(Array.isArray((await acc.get(`/api/v1/expenses/budget-items?projectId=${S.project.id}`)).data)).toBe(true);
+    // Budget-line picker of the expense form: only the lines of the project's APPROVED budget, for the accountant too
+    // (who cannot read budgets otherwise). Our own project has no approved budget.
+    expect((await acc.get(`/api/v1/expenses/budget-items?projectId=${S.project.id}`)).data).toEqual([]);
+    const budgets = await sqlQuery<{ project_id: string; status: string; ids: string }>("select b.project_id, b.status, string_agg(i.id::text, ',' order by i.id) ids from public.event_budgets b join public.event_budget_items i on i.budget_id = b.id group by b.id, b.project_id, b.status");
+    const approvedBudget = budgets.find((b) => b.status === "APPROVED");
+    if (approvedBudget) {
+      const picker = (await acc.get(`/api/v1/expenses/budget-items?projectId=${approvedBudget.project_id}`)).data as any[];
+      expect(picker.map((x) => x.id).sort(), "picker = lines of the approved budget").toEqual(approvedBudget.ids.split(",").sort());
+      expect(Object.keys(picker[0]).sort(), "no cost figure leaves with the picker").toEqual(["category", "description", "id"]);
+    }
+    const notApproved = budgets.find((b) => b.status !== "APPROVED");
+    if (notApproved) {
+      const refused = await acc.expectError("POST", "/api/v1/expenses", 422, { description: `${TAG} ligne d'un budget non approuvé`, amount: "1.000", eventProjectId: notApproved.project_id, budgetItemId: notApproved.ids.split(",")[0] });
+      expect(refused.message).toMatch(/approved budget/i);
+    }
 
     const list = await acc.get(`/api/v1/expenses?eventProjectId=${S.project.id}`);
     expect(list.total).toBe(1);
@@ -933,20 +989,20 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     const restA = S.invATotals.total - 200_000;
 
     // An overdue receivable and an overdue payable of ours, so the late aging buckets have known content.
-    // Invoice E is dated 100 days ago and was due 70 days ago (bucket 61–90 days).
+    // Invoice E (59.500) is issued today like every invoice — the issue date cannot be chosen — and then aged 70 days
+    // straight in the database (time passing), which puts it in the 61–90 days bucket.
     if (!S.E) { // left by an interrupted attempt of this stage?
       const left = ((await acc.get(`/api/v1/invoices?customerId=${S.customer.id}&pageSize=100`)).data as any[]).find((i) => i.status === "ISSUED" && M(i.total) === 59_500);
       if (left) S.E = { id: left.id, number: left.invoice_number, total: 59_500, net: 50_000, tax: 9_500, month: `${String(left.issue_date).slice(0, 7)}-01` };
     }
     if (!S.E) {
-      const eId = (await acc.post("/api/v1/invoices", { source: "MANUAL", customerId: S.customer.id, division: "RENTAL", issueDate: daysAgo(100), dueDate: daysAgo(70), notes: `${TAG} facture E (échue)` })).data.id;
+      const eId = (await acc.post("/api/v1/invoices", { source: "MANUAL", customerId: S.customer.id, division: "RENTAL", notes: `${TAG} facture E (échue)` })).data.id;
       await acc.post(`/api/v1/invoices/${eId}/items`, { description: "Location antérieure", quantity: 1, unitPrice: "50.000", taxRateId: S.rate.r19 });
       const eIssued = (await acc.post(`/api/v1/invoices/${eId}/issue`)).data;
-      expect(eIssued.issue_date).toBe(daysAgo(100));
-      expect(eIssued.due_date).toBe(daysAgo(70));
-      S.E = { id: eId, number: eIssued.invoice_number, total: 59_500, net: 50_000, tax: 9_500, month: `${daysAgo(100).slice(0, 7)}-01` };
-      note(`An invoice can be issued today with an issue date 100 days in the past (${S.E.number} dated ${daysAgo(100)}): numbers are gap-free but not chronological, and the invoice lands in an already reported VAT month.`);
+      expect(eIssued.issue_date).toBe(today);
+      S.E = { id: eId, number: eIssued.invoice_number, total: 59_500, net: 50_000, tax: 9_500, month: monthStart };
     }
+    await sqlQuery("update public.invoices set due_date = current_date - 70 where id = $1", [S.E.id]);
     // Bill 3: approved, dated 70 days ago, due 40 days ago (bucket 31–60 days), 100.000 HT + 19.000 TVA, unpaid.
     if (!S.bill3) {
       const left = ((await acc.get(`/api/v1/finance/bills?supplierId=${S.supplier.id}&pageSize=50`)).data as any[]).find((x) => x.bill_number === `F-${RUN}-3`);
@@ -970,7 +1026,7 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     expect(issued.reduce((s, i) => s + M(i.tax_total), 0)).toBe(myTax);
     const myOpen = issued.filter((i) => ["ISSUED", "PARTIALLY_PAID"].includes(i.status));
     expect(myOpen.map((i) => i.id).sort()).toEqual([S.B.id, S.E.id].sort());
-    const myReceivable = 1_090_000 + 59_500;
+    const myReceivable = 1_040_000 + 59_500;
     expect(myOpen.reduce((s, i) => s + M(i.balance_due), 0)).toBe(myReceivable);
     const myCashIn = S.inboundConfirmed + 50_000; // P1 + P3 + P4 + P5 (the cancelled cheque and the deposit are not revenue cash)
     const myPayments = (await acc.get(`/api/v1/payments?customerId=${S.customer.id}&direction=INBOUND&status=CONFIRMED&pageSize=100`)).data as any[];
@@ -1047,10 +1103,8 @@ test.describe.serial("Finance lifecycle as accountant", () => {
       const row = ((await acc.get(`/api/v1/finance/reports/revenue?${range}`)).data.rows as any[]).find((r) => r.month === monthStart);
       return { invoices: M(row.invoices), net: M(row.net), tax: M(row.tax), total: M(row.total), rental: M(row.rental), events: M(row.events) };
     }, async () => (await books(REV_SQL, [monthStart, today]))[0] as Record<string, number>);
-    expect(rev.net).toBeGreaterThanOrEqual(myNet - 50_000);
+    expect(rev.net).toBeGreaterThanOrEqual(myNet);
     expect(rev.total).toBe(rev.net + rev.tax);
-    const revE = ((await acc.get(`/api/v1/finance/reports/revenue?${range}`)).data.rows as any[]).find((r) => r.month === S.E.month);
-    expect(M(revE?.net), "the backdated invoice E is reported in its own month").toBeGreaterThanOrEqual(50_000);
 
     /* Cash flow (ledger). */
     const CF_SQL = `select coalesce(sum(amount) filter (where amount > 0),0) inflows, coalesce(-sum(amount) filter (where amount < 0),0) outflows, coalesce(sum(amount),0) net
@@ -1081,7 +1135,7 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     const rawRows = async (text: string) => sqlQuery<Record<string, any>>(text);
     const recv = await sameAsBooks("receivables aging", async () => flatAging((await acc.get("/api/v1/finance/reports/receivables-aging")).data.rows, "invoice_count"),
       async () => flatAging(await rawRows(agingSql("invoices", "balance_due", "'ISSUED','PARTIALLY_PAID'", "")), "n"));
-    expect(recv["not_due.amount"], "invoice B (1 090.000) is not due yet").toBeGreaterThanOrEqual(1_090_000);
+    expect(recv["not_due.amount"], "invoice B (1 040.000) is not due yet").toBeGreaterThanOrEqual(1_040_000);
     expect(recv["61_90.amount"], "invoice E (59.500) is 70 days late").toBeGreaterThanOrEqual(59_500);
     expect(BUCKETS.reduce((s, b) => s + recv[`${b}.amount`], 0), "aging total = outstanding receivables").toBeGreaterThanOrEqual(myReceivable);
     const payb = await sameAsBooks("payables aging", async () => flatAging((await acc.get("/api/v1/finance/reports/payables-aging")).data.rows, "bill_count"),
@@ -1103,7 +1157,7 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     const vat = await sameAsBooks("VAT summary", async () => { vatRows = (await acc.get(`/api/v1/finance/reports/vat?${range}`)).data.rows; return flatVat(vatRows); },
       async () => flatVat(await sqlQuery<Record<string, any>>(VAT_SQL, [from, today])));
     for (const r of vatRows) expect(M(r.net_payable), `net VAT of ${r.period}`).toBe(M(r.collected) - M(r.credited) - M(r.deductible_bills) - M(r.deductible_expenses));
-    expect(vat[`${monthStart}.collected`]).toBeGreaterThanOrEqual(myTax - 9_500);
+    expect(vat[`${monthStart}.collected`]).toBeGreaterThanOrEqual(myTax);
     expect(vat[`${monthStart}.credited`], "three credit notes: 19.000 + 152.000 + 19.000").toBeGreaterThanOrEqual(190_000);
     expect(vat[`${monthStart}.deductible_bills`]).toBeGreaterThanOrEqual(190_000);
     expect(vat[`${monthStart}.deductible_expenses`]).toBeGreaterThanOrEqual(31_933 + 1_900);
@@ -1147,12 +1201,20 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     expect((await acc.raw("GET", `/api/v1/finance/profitability?type=projects&customerId=${S.customer.id}&format=csv`)).text).toContain(pr.projectNumber);
     await acc.expectError("GET", `/api/v1/finance/reports/revenue?from=${today}&to=${from}`, 422);
     await acc.expectError("GET", "/api/v1/finance/reports/unknown", 422);
-    // Equipment utilization is on the finance reports page, but the finance roles cannot read the equipment catalog.
-    const utilAcc = (await acc.get(`/api/v1/finance/reports/utilization?${range}`)).data.rows as any[];
+    // Equipment utilization: the finance roles get the same report as the administrator (the aggregate only —
+    // they still cannot read the equipment catalog), and the overview KPI follows.
     const utilAdmin = (await admin.get(`/api/v1/finance/reports/utilization?${range}`)).data.rows as any[];
     expect(utilAdmin.length, "the administrator gets utilization rows").toBeGreaterThan(0);
-    expect((await acc.raw("GET", `/api/v1/finance/reports/utilization?${range}&format=csv`)).status).toBe(200);
-    if (utilAcc.length === 0) note(`The "Equipment utilization" report of /finance/reports (and the utilization KPI of the overview) is empty for the accountant and the finance manager: it needs the equipment catalog, which neither role can read (the administrator gets ${utilAdmin.length} rows). The CSV export is an empty file.`);
+    for (const a of [acc, fm]) {
+      const rows = (await a.get(`/api/v1/finance/reports/utilization?${range}`)).data.rows as any[];
+      expect(rows.map((r) => r.equipment_id).sort(), `${a.role}: utilization report`).toEqual(utilAdmin.map((r) => r.equipment_id).sort());
+      await a.expectError("GET", "/api/v1/equipment?pageSize=1", 403);
+    }
+    const utilCsv = await acc.raw("GET", `/api/v1/finance/reports/utilization?${range}&format=csv`);
+    expect(utilCsv.text.replace(/^\uFEFF/, "").split(/\r?\n/)[0]).toContain("Equipment ID,SKU");
+    expect(utilCsv.text.split(/\r?\n/).filter(Boolean).length).toBe(utilAdmin.length + 1);
+    const kpiAdmin = (await admin.get(`/api/v1/finance/overview?${range}`)).data.kpis.equipmentUtilizationPercent;
+    expect((await acc.get(`/api/v1/finance/overview?${range}`)).data.kpis.equipmentUtilizationPercent, "utilization KPI as accountant = as administrator").toBe(kpiAdmin);
 
     await acc.open("/finance");
     await acc.open(`/finance?from=${from}&to=${today}`);
@@ -1245,7 +1307,7 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     matrix.permissions = {};
     const broken: string[] = [];
     const visit = async (a: Actor, href: string) => {
-      try { await a.open(href); return "ok"; }
+      try { await a.open(href); return new URL(a.page.url()).pathname.startsWith("/no-access") ? "refused (no-access page)" : "ok"; }
       catch (e) {
         const m = String((e as Error).message);
         if (/HTTP 404|could not be found/i.test(m)) return "404";
@@ -1286,9 +1348,7 @@ test.describe.serial("Finance lifecycle as accountant", () => {
     matrix.brokenLinks = broken;
     console.log(`[matrix] sidebar / pages (visible → page result)\n${Object.entries(matrix.pages as Record<string, any>).map(([href, r]) => `  ${`${r.group} › ${r.label}`.padEnd(46)} ${href.padEnd(28)} accountant: ${r.accountant.visible ? "shown " : "hidden"} → ${String(r.accountant.page).padEnd(22)} finance_manager: ${r.finance_manager.visible ? "shown " : "hidden"} → ${r.finance_manager.page}`).join("\n")}`);
     for (const b of broken) console.log(`[defect] ${b}`);
-    // Known and reported, outside the files this simulation owns: the "Documents" page does not exist.
-    const KNOWN_BROKEN = ["/system/documents"];
-    expect(broken.filter((b) => !KNOWN_BROKEN.some((k) => b.includes(`(${k})`))), "sidebar links that lead to an error").toEqual([]);
+    expect(broken, "sidebar links that lead to an error, or pages whose access differs from the role's permissions").toEqual([]);
   });
 
   stage(10, "access matrix: API actions, accountant and finance manager", async () => {
@@ -1315,6 +1375,7 @@ test.describe.serial("Finance lifecycle as accountant", () => {
       ["Credit notes", "PDF", "GET", "/api/v1/credit-notes/{id}/pdf"],
       ["Payments", "list", "GET", "/api/v1/payments"], ["Payments", "read one", "GET", "/api/v1/payments/{id}"], ["Payments", "record", "POST", "/api/v1/payments"],
       ["Payments", "allocate", "POST", "/api/v1/payments/{id}/allocate"], ["Payments", "cancel", "POST", "/api/v1/payments/{id}/cancel"], ["Payments", "open items", "GET", "/api/v1/payments/open-items"],
+      ["Payments", "refund customer credit", "POST", "/api/v1/payments/{id}/refund"], ["Payments", "customer credit balance", "GET", "/api/v1/finance/customer-credits", `customerId=${Z}`],
       ["Deposits", "list", "GET", "/api/v1/finance/deposits"], ["Deposits", "settle", "POST", "/api/v1/finance/deposits/{id}/settle"], ["Deposits", "receive (rental order route)", "POST", "/api/v1/rental-orders/{id}/deposit/payment"],
       ["Deposits", "settle (rental order route)", "POST", "/api/v1/rental-orders/{id}/deposit/settle"],
       ["Expenses", "list", "GET", "/api/v1/expenses"], ["Expenses", "read one", "GET", "/api/v1/expenses/{id}"], ["Expenses", "create", "POST", "/api/v1/expenses"], ["Expenses", "edit", "PATCH", "/api/v1/expenses/{id}"],
@@ -1565,9 +1626,6 @@ test.describe.serial("Finance lifecycle as accountant", () => {
       S.matrix.tables[t] = entry;
     }
     console.log(`[matrix] rows readable straight from the database tables (role / all rows)\n${Object.entries(S.matrix.tables as Record<string, any>).map(([t, e]) => `  ${t.padEnd(26)} accountant: ${String(e.accountant).padEnd(14)} finance_manager: ${String(e.finance_manager).padEnd(14)} of ${e.total}`).join("\n")}`);
-    if (S.matrix.tables.event_budget_items.total > 0 && S.matrix.tables.event_budget_items.accountant === 0) {
-      note("accountant: cannot read event budget lines, so the \"budget item\" picker of the expense form (GET /api/v1/expenses/budget-items) is always empty for this role: an expense can be allocated to a project but not to one of its budget lines.");
-    }
     // The accountant must not read staff pay, budgets and margins, the audit trail or other users' roles.
     for (const t of ["employees", "freelancers", "staff_rates", "staff_timesheets", "event_budgets", "event_budget_items", "event_proposals", "audit_logs", "equipment_pricing", "purchase_orders"]) {
       expect(S.matrix.tables[t].accountant === 0 || String(S.matrix.tables[t].accountant).startsWith("refused"), `accountant reads ${t} directly`).toBe(true);

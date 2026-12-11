@@ -1,7 +1,7 @@
 import { PageHeader } from "@wiievent/ui";
 import { isoDate } from "@wiievent/validation";
 import { requirePermission } from "@/server/auth/session";
-import { availabilityCalendar, listWarehouses, ordersCalendar } from "@/server/modules/rental/service";
+import { availabilityCalendar, canSeeRentalFinancials, listWarehouses, ordersCalendar, withoutOrderFinancials } from "@/server/modules/rental/service";
 import { str, type SearchParams } from "@/lib/search-params";
 import { addDays, monthGrid, tunisDay, weekDays } from "@/components/rental/utils";
 import { CalendarView, type CalendarOrder } from "./calendar-view";
@@ -13,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function RentalCalendarPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const { db } = await requirePermission("rental.orders.read", "inventory.reservations.read");
+  const { db, actor } = await requirePermission("rental.orders.read", "inventory.reservations.read");
   const view = str(sp, "view") === "week" ? "week" : "month";
   const anchorRaw = str(sp, "date");
   const anchor = anchorRaw && isoDate.safeParse(anchorRaw).success ? anchorRaw : tunisDay(new Date().toISOString());
@@ -41,7 +41,7 @@ export default async function RentalCalendarPage({ searchParams }: { searchParam
         days={days}
         prev={view === "week" ? addDays(anchor, -7) : addDays(`${anchor.slice(0, 7)}-01`, -1)}
         next={view === "week" ? addDays(anchor, 7) : nextMonth(anchor)}
-        orders={orders as unknown as CalendarOrder[]}
+        orders={(canSeeRentalFinancials(actor) ? orders : orders.map(withoutOrderFinancials)) as unknown as CalendarOrder[]}
         warehouses={warehouses.map((w) => ({ id: w.id, name: w.name }))}
         warehouseId={warehouseId ?? null}
         equipment={equipment ? { id: equipment.id, name: equipment.name, sku: equipment.sku } : null}

@@ -24,6 +24,12 @@ export const dailyOperations = inngest.createFunction(
   { id: "notifications-daily-operations", name: "Notifications: daily operations" },
   { cron: "TZ=Africa/Tunis 0 6 * * *" },
   async ({ step }) => {
+    await step.run("expire-overdue-quotations", async () => {
+      // Quotations past their validity date can no longer be accepted; mark them EXPIRED so lists show it.
+      const { data, error } = await supabaseService().rpc("expire_overdue_quotations" as never);
+      if (error) throw new Error(error.message);
+      return data as unknown as number;
+    });
     const summary = await step.run("run-scheduled-notifications", async () => {
       const { data, error } = await supabaseService().rpc("run_scheduled_notifications");
       if (error) throw new Error(error.message);

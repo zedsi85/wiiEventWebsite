@@ -164,15 +164,38 @@ export const cancelPayment = defineRoute({
   audit: { action: "payment.cancel", entityType: "payment" },
   handler: ({ db, params, body }) => svc.cancelPayment(db, params.id, body.reason),
 });
+const refundCreditBody = z.object({
+  /** Omit to refund everything that is available on the payment. */
+  amount: finance.moneyPositive.optional(),
+  method: finance.paymentMethod.default("BANK_TRANSFER"),
+  accountId: uuid.optional(),
+  reason: z.string().trim().min(1).max(1000),
+});
+export const refundPayment = defineRoute({
+  method: "POST", path: "/api/v1/payments/{id}/refund", summary: "Refund a customer's credit: pays (part of) the unallocated amount of a payment back (OUTBOUND payment referencing it)", tags: tPay,
+  permission: "finance.payments.write", params: idParam, body: refundCreditBody, idempotent: true,
+  audit: { action: "payment.refund", entityType: "payment" },
+  handler: ({ db, params, body }) => svc.refundCustomerCredit(db, params.id, body),
+});
+export const customerCredits = defineRoute({
+  method: "GET", path: "/api/v1/finance/customer-credits", summary: "Customer credit: payments of a customer that are neither allocated nor refunded, with the total", tags: tFin,
+  permission: "finance.payments.read", query: z.object({ customerId: uuid }),
+  handler: ({ db, query }) => svc.customerCreditSummary(db, query.customerId),
+});
 export const openItems = defineRoute({
   method: "GET", path: "/api/v1/payments/open-items", summary: "Open invoices / unallocated payments of a customer, or open bills of a supplier (allocation pickers)", tags: tPay,
   permission: ["finance.payments.read", "finance.payments.write", "procurement.bills.write"],
   query: z.object({ customerId: uuid.optional(), supplierId: uuid.optional() }),
-  handler: async ({ db, query }) => ({
-    invoices: query.customerId ? await svc.openInvoices(db, query.customerId) : [],
-    unallocatedPayments: query.customerId ? await svc.unallocatedPayments(db, query.customerId) : [],
-    bills: query.supplierId ? await svc.openBills(db, query.supplierId) : [],
-  }),
+  handler: async ({ db, query }) => {
+    const unallocatedPayments = query.customerId ? await svc.unallocatedPayments(db, query.customerId) : [];
+    return {
+      invoices: query.customerId ? await svc.openInvoices(db, query.customerId) : [],
+      unallocatedPayments,
+      /** Customer credit: what the unallocated payments still hold, refunds deducted. */
+      creditBalance: unallocatedPayments.reduce((s, p) => s + Math.round(p.available * 1000), 0) / 1000,
+      bills: query.supplierId ? await svc.openBills(db, query.supplierId) : [],
+    };
+  },
 });
 
 /* ───────────── Expenses ───────────── */

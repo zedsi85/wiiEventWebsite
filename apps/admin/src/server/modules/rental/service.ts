@@ -7,6 +7,7 @@ import { dec, toMoneyString } from "@wiievent/shared/money";
 import { formatTunisDate, tunisDayEndUtc, tunisDayStartUtc } from "@wiievent/shared/dates";
 import type { rental } from "@wiievent/validation";
 import type { z } from "zod";
+import { hasAnyPermission, type Actor } from "@/lib/permissions";
 import { applyPage } from "@/server/http/pagination";
 import { throwIfError } from "@/server/http/errors";
 import { signedDocumentUrl } from "@/server/pdf/storage";
@@ -468,6 +469,58 @@ export async function quotationPdf(db: Db, id: string) {
 }
 
 /* ═════════════════════════ Orders ═════════════════════════ */
+
+/**
+ * Who may see the money of a rental order (unit prices, discounts, totals, deposit amounts, invoices): readers of
+ * quotations, invoices or the finance overview. Technicians, warehouse, technical and logistics staff read orders
+ * for the operational data only, so these figures are blanked for them (API, order pages, calendar, boards).
+ * Charges they record themselves on a return (damage, missing units) stay visible; the late fee, which is a
+ * percentage of the order net, does not.
+ */
+export const RENTAL_FINANCIALS_READ = ["rental.quotations.read", "finance.invoices.read", "finance.overview.read"];
+type Viewer = Pick<Actor, "permissions"> | null | undefined;
+export const canSeeRentalFinancials = (actor: Viewer) => hasAnyPermission(actor, RENTAL_FINANCIALS_READ);
+
+type Blanked<T, K extends PropertyKey> = Omit<T, Extract<K, keyof T>> & { [P in Extract<K, keyof T>]: null };
+function blank<T extends object, K extends string>(row: T, keys: readonly K[]): Blanked<T, K> {
+  const out = { ...row } as Record<string, unknown>;
+  for (const k of keys) if (k in out) out[k] = null;
+  return out as Blanked<T, K>;
+}
+
+const ORDER_MONEY = ["subtotal", "discount_total", "net_total", "tax_total", "total", "deposit_required"] as const;
+const LINE_MONEY = ["unit_price", "discount_percent", "discount_amount", "tax_rate_percent", "net", "tax", "total"] as const;
+const DEPOSIT_MONEY = ["amount", "retained_amount", "refunded_amount"] as const;
+
+/** An order row (list, calendar) without its money. */
+export function withoutOrderFinancials<T extends object>(row: T) {
+  return blank(row, ORDER_MONEY);
+}
+/** A return row without the late fee (a share of the order net). */
+export function withoutReturnFinancials<T extends object>(row: T) {
+  return blank(row, ["late_fee"] as const);
+}
+/** An incident row: the charge of a late-return incident is the late fee. */
+export function withoutIncidentFinancials<T extends { type: string }>(row: T) {
+  return row.type === "LATE_RETURN" ? blank(row, ["charge_amount"] as const) : row;
+}
+/** A full order (detail) without prices, totals, deposit amounts and invoices. */
+export function withoutOrderDetailFinancials<T extends {
+  rental_order_items: object[]; deposits: object[]; returns: object[]; incidents: { type: string }[]; invoices: unknown[];
+}>(order: T) {
+  return {
+    ...blank(order, ORDER_MONEY),
+    rental_order_items: order.rental_order_items.map((l) => blank(l, LINE_MONEY)),
+    deposits: order.deposits.map((d) => blank(d, DEPOSIT_MONEY)),
+    returns: order.returns.map(withoutReturnFinancials),
+    incidents: order.incidents.map(withoutIncidentFinancials),
+    invoices: [] as T["invoices"],
+  };
+}
+/** The order as this user may see it. */
+export function orderFor<T extends Parameters<typeof withoutOrderDetailFinancials>[0]>(actor: Viewer, order: T) {
+  return canSeeRentalFinancials(actor) ? order : withoutOrderDetailFinancials(order);
+}
 
 const ORDER_COLUMNS = "id,order_number,quotation_id,request_id,customer_id,contact_id,status,currency,starts_at,ends_at,warehouse_id,delivery_required,delivery_address,subtotal,discount_total,net_total,tax_total,total,deposit_required,deposit_status,payment_terms,terms_and_conditions,notes,internal_notes,owner_id,confirmed_at,dispatched_at,activated_at,return_due_at,returned_at,completed_at,cancelled_at,cancellation_reason,pick_list_document_id,final_invoice_id,created_at,updated_at";
 

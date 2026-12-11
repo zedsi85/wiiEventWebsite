@@ -10,7 +10,7 @@ import type { EquipmentOption, WarehouseOption } from "@/components/inventory/fe
 export interface BalanceRow { warehouse_id: string; quantity_total: number; quantity_on_hand: number; quantity_out: number; updated_at: string; warehouse: { code: string; name: string } | null }
 export interface AssetRow extends AssetEditable { status: string; purchase_date: string | null; location: { code: string } | null; warehouse: { code: string } | null }
 
-export function BalancesPanel({ equipment, balances, warehouses, canWrite }: { equipment: EquipmentOption; balances: BalanceRow[]; warehouses: WarehouseOption[]; canWrite: boolean }) {
+export function BalancesPanel({ equipment, balances, warehouses, canWrite, awaitingRepair = {} }: { equipment: EquipmentOption; balances: BalanceRow[]; warehouses: WarehouseOption[]; canWrite: boolean; awaitingRepair?: Record<string, number> }) {
   const bulk = equipment.tracking_type === "BULK";
   return (
     <Panel>
@@ -30,7 +30,7 @@ export function BalancesPanel({ equipment, balances, warehouses, canWrite }: { e
                   <TD><span className="font-semibold text-strong">{b.warehouse?.code}</span> <span className="text-xs text-muted">{b.warehouse?.name}</span></TD>
                   <TD align="right" className="num font-semibold">{b.quantity_total}</TD>
                   <TD align="right" className="num">{b.quantity_on_hand}</TD>
-                  <TD align="right" className="num">{b.quantity_out}</TD>
+                  <TD align="right" className="num">{b.quantity_out}{awaitingRepair[b.warehouse_id] ? <span className="ml-2" title="Damaged on return. Schedule a Repair maintenance to bring them back into stock."><Badge tone="warning">{awaitingRepair[b.warehouse_id]} awaiting repair</Badge></span> : null}</TD>
                   <TD align="right" className="text-xs text-muted num">{date(b.updated_at)}</TD>
                 </TR>
               ))}

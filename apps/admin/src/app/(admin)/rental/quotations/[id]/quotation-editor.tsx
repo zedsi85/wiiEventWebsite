@@ -15,7 +15,7 @@ const ACCEPTANCE_METHODS = ["EMAIL", "SIGNED_DOCUMENT", "VERBAL", "PORTAL", "PUR
 
 /* ───────────────────────── Actions ───────────────────────── */
 
-export function QuotationActions({ q, perms }: { q: { id: string; status: string; number: string; convertedOrderId: string | null; defaultEmail: string; contactName: string }; perms: { canWrite: boolean; canSend: boolean; canOrder: boolean } }) {
+export function QuotationActions({ q, perms }: { q: { id: string; status: string; number: string; convertedOrderId: string | null; defaultEmail: string; contactName: string; validityEnded?: boolean }; perms: { canWrite: boolean; canSend: boolean; canOrder: boolean } }) {
   const { busy, run, router } = useAction();
   const base = `/api/v1/rental-quotations/${q.id}`;
   const pdf = async () => {
@@ -26,7 +26,8 @@ export function QuotationActions({ q, perms }: { q: { id: string; status: string
       <Button variant="secondary" leftIcon={<Download className="h-4 w-4" />} onClick={pdf}>PDF</Button>
       {perms.canWrite && q.status === "DRAFT" ? <Button variant="secondary" leftIcon={<RefreshCw className="h-4 w-4" />} loading={busy === "reprice"} onClick={() => run("reprice", () => api.post(`${base}/reprice`), "Lines and deposit re-priced from the catalog")}>Reprice</Button> : null}
       {perms.canSend && q.status === "DRAFT" ? <SendDialog id={q.id} defaultEmail={q.defaultEmail} /> : null}
-      {perms.canSend && q.status === "SENT" ? <AcceptDialog id={q.id} contactName={q.contactName} /> : null}
+      {/* Past its validity date a quotation can no longer be accepted: revise it instead. */}
+      {perms.canSend && q.status === "SENT" && !q.validityEnded ? <AcceptDialog id={q.id} contactName={q.contactName} /> : null}
       {perms.canSend && q.status === "SENT" ? <ReasonDialog label="Reject" title="Record rejection" required={false} variant="danger" icon={<XCircle className="h-4 w-4" />} confirmLabel="Mark rejected" onSubmit={(reason) => run("reject", () => api.post(`${base}/reject`, { reason: reason || undefined }), "Quotation marked as rejected")} /> : null}
       {perms.canWrite && ["SENT", "EXPIRED", "REJECTED"].includes(q.status) ? (
         <Button variant="secondary" leftIcon={<Copy className="h-4 w-4" />} loading={busy === "revise"} onClick={() => run("revise", () => api.post<{ data: { id: string; version: number } }>(`${base}/revise`), (r) => { router.push(`/rental/quotations/${r.data.id}`); return `Version ${r.data.version} created`; })}>Revise</Button>

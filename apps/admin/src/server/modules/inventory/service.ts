@@ -355,3 +355,18 @@ export async function cancelMaintenance(db: Db, id: string) {
   checked(await db.rpc("cancel_maintenance", { p_id: id }));
   return getMaintenance(db, id);
 }
+
+/**
+ * Bulk units of an item that a damaged return took off the shelf and that no repair has picked up yet, per
+ * warehouse (bulk_units_awaiting_repair, migration 0026). A REPAIR maintenance takes these units first and brings
+ * them back on hand when it is completed. The function is newer than the generated types, hence the untyped call.
+ */
+export async function bulkUnitsAwaitingRepair(db: Db, equipmentId: string, warehouseIds: string[]): Promise<Record<string, number>> {
+  const rpc = db.rpc.bind(db) as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+  const out: Record<string, number> = {};
+  await Promise.all(warehouseIds.map(async (warehouseId) => {
+    const { data, error } = await rpc("bulk_units_awaiting_repair", { p_equipment_id: equipmentId, p_warehouse_id: warehouseId });
+    if (!error && Number(data) > 0) out[warehouseId] = Number(data);
+  }));
+  return out;
+}

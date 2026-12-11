@@ -85,6 +85,21 @@ export async function getInvoice(db: Db, id: string) {
   return data;
 }
 
+/**
+ * An invoice is dated the day it is issued (issue_invoice sets the Tunis date and ignores what the draft holds),
+ * so numbers and dates stay in order. The API therefore refuses any other issue date instead of silently
+ * dropping it, and a due date that is already past.
+ */
+function assertInvoiceDates(input: { issueDate?: string | null; dueDate?: string | null }) {
+  const today = todayTunis();
+  if (input.issueDate && input.issueDate !== today) {
+    throw errors.validation("An invoice is dated the day it is issued; the issue date cannot be chosen", [{ path: "issueDate", message: `Leave empty: the issue date is set when the invoice is issued (today is ${today})` }]);
+  }
+  if (input.dueDate && input.dueDate < today) {
+    throw errors.validation("The due date cannot be in the past", [{ path: "dueDate", message: `Choose ${today} or later` }]);
+  }
+}
+
 export async function createInvoice(db: Db, input: z.output<typeof finance.createInvoice>, actorId: string) {
   if (input.source === "RENTAL_ORDER") {
     // One final invoice per order (same rule as the rental order page): a second one would bill every line again.
@@ -104,11 +119,12 @@ export async function createInvoice(db: Db, input: z.output<typeof finance.creat
     const inv = row(check(await db.rpc("create_invoice_from_event_project", { p_project_id: input.eventProjectId, p_kind: input.kind, p_percent: input.percent })), "Invoice");
     return { id: inv.id };
   }
+  assertInvoiceDates(input);
   const { data: cust } = await db.from("customers").select("id,payment_terms_days").eq("id", input.customerId).maybeSingle();
   if (!cust) throw errors.notFound("Customer", input.customerId);
   const insert: TablesInsert<"invoices"> = {
     customer_id: input.customerId, contact_id: input.contactId ?? null, division: input.division, kind: input.kind,
-    issue_date: input.issueDate ?? null, due_date: input.dueDate ?? null,
+    issue_date: null, due_date: input.dueDate ?? null,
     payment_terms: input.paymentTerms ?? (cust.payment_terms_days != null ? `Paiement à ${cust.payment_terms_days} jours` : null),
     notes: input.notes ?? null, rental_order_id: input.rentalOrderId ?? null, event_project_id: input.eventProjectId ?? null, created_by: actorId,
   };
@@ -123,10 +139,11 @@ export async function updateInvoice(db: Db, id: string, input: z.output<typeof f
   const patch: TablesUpdate<"invoices"> = { updated_by: actorId };
   if (input.internalNotes !== undefined) patch.internal_notes = input.internalNotes ?? null;
   if (inv.status === "DRAFT") {
+    assertInvoiceDates(input);
     if (input.contactId !== undefined) patch.contact_id = input.contactId;
     if (input.kind !== undefined) patch.kind = input.kind;
     if (input.division !== undefined) patch.division = input.division;
-    if (input.issueDate !== undefined) patch.issue_date = input.issueDate;
+    if (input.issueDate !== undefined) patch.issue_date = null; // set by issue_invoice
     if (input.dueDate !== undefined) patch.due_date = input.dueDate;
     if (input.paymentTerms !== undefined) patch.payment_terms = input.paymentTerms ?? null;
     if (input.notes !== undefined) patch.notes = input.notes ?? null;
@@ -209,7 +226,9 @@ export async function deleteInvoiceItem(db: Db, invoiceId: string, itemId: strin
 /* ── Workflow ── */
 
 export async function issueInvoice(db: Db, id: string) {
-  return check(await db.rpc("issue_invoice", { p_invoice_id: id }));
+  check(await db.rpc("issue_invoice", { p_invoice_id: id }));
+  // Re-read: a deposit kept for damage is applied by a trigger after issue_invoice returns its row.
+  return check(await db.from("invoices").select("*").eq("id", id).single());
 }
 
 export async function cancelInvoice(db: Db, id: string, reason: string) {

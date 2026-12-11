@@ -3,7 +3,7 @@ import { Badge, DescriptionList, PageHeader, Panel, PanelBody, PanelHeader, stat
 import { humanize } from "@wiievent/shared/enums";
 import { requirePermission, hasPermission } from "@/server/auth/session";
 import { getQuotation, listTaxRates } from "@/server/modules/rental/service";
-import { formatAddress } from "@/components/rental/utils";
+import { formatAddress, tunisDay } from "@/components/rental/utils";
 import { date, dateTime, money } from "@/lib/format";
 import { EditHeaderButton, InternalNotes, LinesEditor, QuotationActions, type QuotationLine } from "./quotation-editor";
 
@@ -15,7 +15,10 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   const [q, taxRates] = await Promise.all([getQuotation(db, id), listTaxRates(db)]);
   const canWrite = hasPermission(actor, "rental.quotations.write");
   const canSend = hasPermission(actor, "rental.quotations.send");
-  const canOrder = hasPermission(actor, "rental.orders.write");
+  // Whoever writes quotations turns an accepted one into an order; the rental manager confirms it.
+  const canOrder = hasPermission(actor, "rental.orders.write") || canWrite;
+  // Valid until the end of valid_until (Tunis date): afterwards it can only be revised.
+  const validityEnded = q.status === "SENT" && Boolean(q.valid_until) && q.valid_until! < tunisDay(new Date().toISOString());
   const isDraft = q.status === "DRAFT";
   const customer = q.customer as { id: string; display_name: string; customer_number: string; email: string | null; phone: string | null } | null;
   const request = q.request as { id: string; request_number: string; contact_name: string; contact_email: string | null } | null;
@@ -29,8 +32,8 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
         crumbs={[{ label: "Quotations", href: "/rental/quotations" }, { label: q.quotation_number }]}
         eyebrow={`Version ${q.version}${request ? ` · from ${request.request_number}` : ""}`}
         title={q.quotation_number}
-        meta={<><Badge tone={statusTone(q.status)}>{humanize(q.status)}</Badge>{customer ? <Badge tone="neutral">{customer.display_name}</Badge> : null}</>}
-        actions={<QuotationActions q={{ id: q.id, status: q.status, number: q.quotation_number, convertedOrderId: q.converted_order_id, defaultEmail, contactName: primary ? `${primary.first_name} ${primary.last_name}`.trim() : request?.contact_name ?? "" }} perms={{ canWrite, canSend, canOrder }} />}
+        meta={<><Badge tone={statusTone(q.status)}>{humanize(q.status)}</Badge>{validityEnded ? <Badge tone="danger">Validity ended {date(q.valid_until)}</Badge> : null}{customer ? <Badge tone="neutral">{customer.display_name}</Badge> : null}</>}
+        actions={<QuotationActions q={{ id: q.id, status: q.status, number: q.quotation_number, convertedOrderId: q.converted_order_id, defaultEmail, contactName: primary ? `${primary.first_name} ${primary.last_name}`.trim() : request?.contact_name ?? "", validityEnded }} perms={{ canWrite, canSend, canOrder }} />}
       />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">

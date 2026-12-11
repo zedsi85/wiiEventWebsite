@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge, DescriptionList, PageHeader, Panel, PanelBody, PanelHeader, Stat } from "@wiievent/ui";
 import { requirePermission, hasPermission, hasAnyPermission } from "@/server/auth/session";
 import { defaultWarehouseId, equipmentAvailability, getEquipment, listCategories, listImages, listPriceRules } from "@/server/modules/catalog/service";
-import { listAssets, listBalances, listMaintenance, listMovements, listWarehouses } from "@/server/modules/inventory/service";
+import { bulkUnitsAwaitingRepair, listAssets, listBalances, listMaintenance, listMovements, listWarehouses } from "@/server/modules/inventory/service";
 import { addDays, tunisToday } from "@/components/catalog/utils";
 import { MovementsList, type MovementRow } from "@/components/inventory/movements-list";
 import { MaintenanceTable, type MaintenanceRow } from "@/components/inventory/maintenance-table";
@@ -50,6 +50,8 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
     canStock ? listMovements(db, { equipmentId: id, page: 1, pageSize: 50, order: "desc", format: "json" }) : null,
     canMaint ? listMaintenance(db, { equipmentId: id, page: 1, pageSize: 50, order: "desc" }) : null,
   ]);
+  // Bulk units damaged on return wait off the shelf until a Repair maintenance brings them back.
+  const awaitingRepair = balances && e.tracking_type === "BULK" ? await bulkUnitsAwaitingRepair(db, id, balances.data.map((b) => b.warehouse_id)) : {};
   const warehouseId = str(sp, "warehouseId") ?? (await defaultWarehouseId(db, id)) ?? undefined;
   const availability = canAvail && warehouseId ? await equipmentAvailability(db, id, { from, to, warehouseId }) : null;
 
@@ -101,7 +103,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
     ...(canStock ? [{
       value: "stock", label: "Stock", content: (
         <>
-          <BalancesPanel equipment={option} balances={balances?.data ?? []} warehouses={whOptions} canWrite={canStockWrite} />
+          <BalancesPanel equipment={option} balances={balances?.data ?? []} warehouses={whOptions} canWrite={canStockWrite} awaitingRepair={awaitingRepair} />
           {e.tracking_type === "SERIALIZED" ? <AssetsPanel equipment={option} assets={(assets?.data ?? []) as unknown as AssetRow[]} warehouses={whOptions} locations={locations} canWrite={canStockWrite} /> : null}
         </>
       ),

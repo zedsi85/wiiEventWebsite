@@ -49,7 +49,9 @@ export function NewIncidentButton({ orderId, lines }: { orderId: string; lines: 
   );
 }
 
-export function ResolveIncidentButton({ orderId, incident }: { orderId: string; incident: { id: string; title: string; invoiced: boolean; charge_amount: number; charge_to_customer: boolean; resolution: string | null } }) {
+export function ResolveIncidentButton({ orderId, incident }: { orderId: string; incident: { id: string; title: string; invoiced: boolean; charge_amount: number | null; charge_to_customer: boolean; resolution: string | null } }) {
+  // A null charge is one this user may not see (late fee): it is neither shown nor changed here.
+  const chargeHidden = incident.charge_amount === null;
   const { run } = useAction();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,7 +61,7 @@ export function ResolveIncidentButton({ orderId, incident }: { orderId: string; 
   const submit = async () => {
     setBusy(true);
     const body: Record<string, unknown> = { resolved: true, resolution: resolution.trim() || null };
-    if (!incident.invoiced) { body.chargeToCustomer = charge; body.chargeAmount = charge ? amount || "0" : "0"; }
+    if (!incident.invoiced && !chargeHidden) { body.chargeToCustomer = charge; body.chargeAmount = charge ? amount || "0" : "0"; }
     await run("resolve", () => api.patch(`/api/v1/rental-orders/${orderId}/incidents/${incident.id}`, body), () => { setOpen(false); return "Incident resolved"; });
     setBusy(false);
   };
@@ -69,7 +71,7 @@ export function ResolveIncidentButton({ orderId, incident }: { orderId: string; 
       <DialogContent title="Resolve incident" description={incident.title} size="sm">
         <div className="space-y-4">
           <Field label="Resolution" htmlFor="ri-res"><Textarea id="ri-res" rows={3} value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="Repaired, replaced, waived…" /></Field>
-          {incident.invoiced ? <p className="text-xs text-muted">Already invoiced — the charge can only be corrected with a credit note.</p> : (
+          {chargeHidden ? null : incident.invoiced ? <p className="text-xs text-muted">Already invoiced — the charge can only be corrected with a credit note.</p> : (
             <>
               <Checkbox checked={charge} onChange={(e) => setCharge(e.target.checked)} label="Charge the customer" />
               {charge ? <Field label="Charge amount (TND)" htmlFor="ri-amt"><NumberInput id="ri-amt" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field> : null}

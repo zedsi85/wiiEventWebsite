@@ -7,7 +7,7 @@ import { DateParam } from "@/components/finance/controls";
 import { date, money } from "@/lib/format";
 
 export interface PaymentRow {
-  id: string; payment_number: string; direction: string; status: string; method: string; amount: number; allocated_total: number; currency: string;
+  id: string; payment_number: string; direction: string; status: string; method: string; amount: number; allocated_total: number; refunded_total?: number; currency: string;
   received_at: string; reference: string | null; rental_deposit_id: string | null;
   customer: { id: string; display_name: string } | null; supplier: { id: string; name: string } | null; account: { id: string; code: string; name: string } | null;
 }
@@ -44,7 +44,7 @@ export function PaymentsTable(props: { rows: PaymentRow[]; total: number; page: 
         { key: "account", header: "Account", cell: (r) => <span className="text-xs">{r.account?.code ?? "—"}</span> },
         { key: "amount", header: "Amount", sortable: true, align: "right", cell: (r) => <span className={`num font-semibold ${r.direction === "OUTBOUND" ? "text-muted" : "text-strong"}`}>{r.direction === "OUTBOUND" ? "−" : "+"}{money(r.amount, r.currency)}</span> },
         { key: "unallocated", header: "Unallocated", align: "right", cell: (r) => {
-          const free = Number(r.amount) - Number(r.allocated_total);
+          const free = Number(r.amount) - Number(r.allocated_total) - Number(r.refunded_total ?? 0);
           return r.status !== "CONFIRMED" || r.rental_deposit_id || free <= 0.0005 ? <span className="text-neutral-400">—</span> : <span className="num text-warning-500 font-semibold">{money(free, r.currency)}</span>;
         } },
         { key: "status", header: "Status", align: "right", cell: (r) => <Badge tone={statusTone(r.status)}>{humanize(r.status)}</Badge> },

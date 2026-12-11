@@ -6,6 +6,7 @@ import { customerStats, getCustomer } from "@/server/modules/crm/service";
 import { date, dateTime, money } from "@/lib/format";
 import { EditCustomerButton } from "../customer-dialogs";
 import { ContactsPanel, AddressesPanel, NotesPanel } from "./customer-panels";
+import { CustomerCreditPanel } from "@/components/finance/customer-credit";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </Panel>
         </div>
         <div className="space-y-4">
+          {hasPermission(actor, "finance.payments.read") ? <CustomerCreditPanel customerId={c.id} /> : null}
           <NotesPanel customerId={c.id} notes={c.customer_notes as never} canWrite={canWrite} />
           <Panel>
             <PanelHeader title="Documents" />

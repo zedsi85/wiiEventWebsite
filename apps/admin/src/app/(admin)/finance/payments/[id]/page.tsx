@@ -5,7 +5,7 @@ import { humanize } from "@wiievent/shared/enums";
 import { requirePermission, hasPermission } from "@/server/auth/session";
 import { getPayment } from "@/server/modules/finance/service";
 import { dateTime, money } from "@/lib/format";
-import { PaymentActions } from "./payment-actions";
+import { PaymentActions, RefundCreditDialog } from "./payment-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -26,14 +26,27 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
     bill: { id: string; bill_number: string; status: string; total: number; paid_total: number } | null;
   }[];
   const meta = (p.metadata ?? {}) as { cancellationReason?: string; cancelledAt?: string };
-  const free = Number(p.amount) - Number(p.allocated_total);
+  // Customer credit: what this receipt still holds once allocations and refunds are deducted.
+  const free = p.direction === "INBOUND" && !deposit ? Number(p.available_credit) : Number(p.amount) - Number(p.allocated_total);
+  const refunds = p.refunds as { id: string; payment_number: string; status: string; method: string; amount: number; received_at: string }[];
+  const refundOf = p.refund_of as { id: string; payment_number: string } | null;
   const cancellable = canWrite && (p.status === "CONFIRMED" || p.status === "PENDING") && !p.rental_deposit_id;
+  const refundable = canWrite && Number(p.available_credit) > 0.0005;
   return (
     <>
       <PageHeader crumbs={[{ label: "Payments", href: "/finance/payments" }, { label: p.payment_number }]}
         eyebrow={`${p.direction === "INBOUND" ? "Inbound" : "Outbound"} payment · ${humanize(p.method)}`} title={p.payment_number}
         meta={<><Badge tone={statusTone(p.status)}>{humanize(p.status)}</Badge>{deposit ? <Badge tone="gold">Rental deposit</Badge> : null}</>}
-        actions={cancellable ? <PaymentActions id={p.id} /> : null} />
+        actions={<>{refundable ? <RefundCreditDialog id={p.id} available={Number(p.available_credit)} currency={p.currency} /> : null}{cancellable ? <PaymentActions id={p.id} /> : null}</>} />
+
+      {refundOf ? (
+        <p className="mb-4 rounded-[14px] border border-line bg-sunken px-4 py-3 text-sm">Refund of customer credit held on payment <Link href={`/finance/payments/${refundOf.id}`} className="font-semibold text-voltage-600 hover:underline">{refundOf.payment_number}</Link>. Cancelling this refund makes the credit available again.</p>
+      ) : null}
+      {refunds.length ? (
+        <p className="mb-4 rounded-[14px] border border-line bg-sunken px-4 py-3 text-sm">
+          Refunded to the customer: {refunds.map((r, i) => <span key={r.id}>{i ? ", " : ""}<Link href={`/finance/payments/${r.id}`} className="font-semibold text-voltage-600 hover:underline">{r.payment_number}</Link> ({money(r.amount, p.currency)}{r.status !== "CONFIRMED" ? `, ${humanize(r.status).toLowerCase()}` : ""})</span>)}.
+        </p>
+      ) : null}
 
       {p.status === "CANCELLED" ? (
         <p className="mb-4 flex items-center gap-2 rounded-[14px] border border-danger-500/30 bg-danger-050 px-4 py-3 text-sm text-danger-500"><Ban className="h-4 w-4" />Cancelled {meta.cancelledAt ? dateTime(meta.cancelledAt) : ""} — {meta.cancellationReason ?? "no reason recorded"}. Allocations and the ledger entry were reversed.</p>
@@ -42,7 +55,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
       <section className="grid gap-3 sm:grid-cols-3">
         <Stat label="Amount" value={`${p.direction === "OUTBOUND" ? "−" : ""}${money(p.amount, p.currency)}`} />
         <Stat label="Allocated" value={money(p.allocated_total, p.currency)} />
-        <Stat label="Unallocated" value={<span className={free > 0.0005 && p.status === "CONFIRMED" && !deposit ? "text-warning-500" : undefined}>{money(free, p.currency)}</span>} hint={free > 0.0005 && customer && p.status === "CONFIRMED" ? "Allocate it from an open invoice of this customer" : undefined} />
+        <Stat label="Unallocated" value={<span className={free > 0.0005 && p.status === "CONFIRMED" && !deposit ? "text-warning-500" : undefined}>{money(free, p.currency)}</span>} hint={free > 0.0005 && customer && p.status === "CONFIRMED" ? "Customer credit: allocate it from an open invoice of this customer, or refund it" : undefined} />
       </section>
 
       <div className="mt-5 grid gap-4 xl:grid-cols-[1fr_360px]">

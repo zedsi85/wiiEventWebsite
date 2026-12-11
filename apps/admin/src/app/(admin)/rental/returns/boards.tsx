@@ -11,7 +11,7 @@ import { dateTime, money } from "@/lib/format";
 interface OrderRef { id: string; order_number: string; currency: string; status?: string; customer: { id: string; display_name: string } | null }
 
 export interface ReturnBoardRow {
-  id: string; order_id: string; status: string; received_at: string | null; late_days: number; late_fee: number; damage_charges: number; missing_charges: number; created_at: string; order: OrderRef | null;
+  id: string; order_id: string; status: string; received_at: string | null; late_days: number; late_fee: number | null; damage_charges: number; missing_charges: number; created_at: string; order: OrderRef | null;
 }
 
 export function ReturnsTable(props: { rows: ReturnBoardRow[]; total: number; page: number; pageSize: number; sort?: string; order?: "asc" | "desc" }) {
@@ -38,7 +38,7 @@ export function ReturnsTable(props: { rows: ReturnBoardRow[]; total: number; pag
 }
 
 export interface IncidentBoardRow {
-  id: string; order_id: string; type: string; severity: string; title: string; description: string | null; quantity: number | null; charge_amount: number; charge_to_customer: boolean;
+  id: string; order_id: string; type: string; severity: string; title: string; description: string | null; quantity: number | null; charge_amount: number | null; charge_to_customer: boolean;
   invoiced: boolean; resolved_at: string | null; resolution: string | null; occurred_at: string; order: OrderRef | null;
 }
 

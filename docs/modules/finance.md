@@ -105,6 +105,30 @@ Added in `20261103000020_finance.sql`:
 - `payables_aging()`, `vat_summary(from, to)`, `project_profitability_list(...)`,
   `rental_order_profitability_list(...)` (security invoker: RLS applies).
 
+## Rules added in `20261211000027_finance_rules.sql`
+
+- **Issue date.** An invoice (and a credit note) is dated the day it is issued, Tunis date; `issue_invoice`
+  overwrites whatever date the draft carried, so numbers and dates stay in the same order. A due date already
+  past on the day of issue becomes issue date + default terms. The API refuses (422) an `issueDate` other than
+  today and a past `dueDate` on create/edit; the forms no longer offer an issue date.
+- **Customer credit.** A credit note never leaves a negative balance. When `paid + credited` would exceed the
+  invoice total, `issue_credit_note` releases the excess from the invoice's payment allocations (latest first);
+  the money stays on its payment as unallocated amount. Customer credit = confirmed inbound non-deposit payments,
+  `amount − allocated_total − confirmed refunds` (`customer_credits(customer)`, `customer_credit_balance`).
+  It is applied to another invoice with `allocate_payment` (invoice page → "Allocate payment") or paid back with
+  `refund_customer_credit` (`POST /api/v1/payments/{id}/refund`, payment page → "Refund credit"): an OUTBOUND
+  payment whose `metadata.refundOfPaymentId` points at the original payment. Cancelling the refund restores the
+  credit; a payment with a confirmed refund cannot be cancelled first; refunded money cannot be allocated.
+  A retained rental deposit applied to the invoice is never released: the credit note is refused beyond it.
+  Read: `GET /api/v1/finance/customer-credits?customerId=`, `creditBalance` in `GET /api/v1/payments/open-items`,
+  "Unallocated" filter of the payments list, `<CustomerCreditPanel customerId>` (`components/finance/customer-credit.tsx`).
+- **Equipment utilization** (`equipment_utilization`) is SECURITY DEFINER and answers users holding
+  `finance.overview.read`, `analytics.dashboard.read`, `catalog.equipment.read` or `inventory.stock.read`;
+  finance roles get the report and the overview KPI without reading the catalog tables.
+- **Expense budget line.** The picker (`GET /api/v1/expenses/budget-items`) returns id / description / category
+  of the lines of the project's APPROVED budget only (read with the service role, the route requires
+  `finance.expenses.write`); a newly chosen line of a draft or locked budget is refused (422).
+
 ## PDFs
 
 INVOICE: company identity (`company.identity`, incl. matricule fiscal), customer snapshot (live

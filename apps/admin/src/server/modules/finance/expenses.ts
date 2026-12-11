@@ -1,4 +1,6 @@
 import "server-only";
+import { supabaseService } from "@/lib/supabase/server";
+import { hasServiceRole } from "@/lib/env";
 import type { TablesInsert, TablesUpdate } from "@wiievent/database";
 import { errors } from "@wiievent/shared/errors";
 import { paginated } from "@wiievent/shared/pagination";
@@ -34,11 +36,20 @@ export async function getExpense(db: Db, id: string) {
   return data;
 }
 
+/**
+ * Budget lines are read with the service role for the expense form only: the route requires
+ * `finance.expenses.write`, not `events.budgets.read` (the accountant allocates an expense to a budget line
+ * without reading budgets), and only the line's id, label and category leave this module.
+ */
+const budgetReader = (db: Db): Db => (hasServiceRole() ? supabaseService() : db);
+
 async function validateLinks(db: Db, input: { eventProjectId?: string | null; rentalOrderId?: string | null; budgetItemId?: string | null }) {
   if (input.budgetItemId) {
-    const { data } = await db.from("event_budget_items").select("id,budget:event_budgets!event_budget_items_budget_id_fkey(project_id)").eq("id", input.budgetItemId).maybeSingle();
-    const projectId = (data?.budget as { project_id: string } | null)?.project_id;
-    if (data && input.eventProjectId && projectId && projectId !== input.eventProjectId) throw errors.validation("The budget item belongs to another project", [{ path: "budgetItemId", message: "Budget item of another project" }]);
+    const { data } = await budgetReader(db).from("event_budget_items").select("id,budget:event_budgets!event_budget_items_budget_id_fkey(project_id,status)").eq("id", input.budgetItemId).maybeSingle();
+    if (!data) throw errors.validation("Unknown budget line", [{ path: "budgetItemId", message: "Budget line not found" }]);
+    const budget = data.budget as { project_id: string; status: string } | null;
+    if (input.eventProjectId && budget?.project_id && budget.project_id !== input.eventProjectId) throw errors.validation("The budget item belongs to another project", [{ path: "budgetItemId", message: "Budget item of another project" }]);
+    if (budget?.status !== "APPROVED") throw errors.validation("Choose a line of the project's approved budget", [{ path: "budgetItemId", message: `This line belongs to a ${String(budget?.status ?? "missing").toLowerCase()} budget` }]);
   }
 }
 
@@ -59,7 +70,9 @@ export async function updateExpense(db: Db, id: string, input: z.output<typeof f
   if (current.status !== "DRAFT" && current.status !== "REJECTED" && current.status !== "SUBMITTED") {
     throw errors.documentImmutable(`Expense is ${current.status}; approved expenses cannot be edited`);
   }
-  await validateLinks(db, { eventProjectId: input.eventProjectId ?? current.event_project_id, rentalOrderId: input.rentalOrderId ?? current.rental_order_id, budgetItemId: input.budgetItemId });
+  await validateLinks(db, { eventProjectId: input.eventProjectId ?? current.event_project_id, rentalOrderId: input.rentalOrderId ?? current.rental_order_id,
+    // a line kept from before (possibly of a budget version that has since been replaced) is not re-validated
+    budgetItemId: input.budgetItemId && input.budgetItemId !== current.budget_item_id ? input.budgetItemId : undefined });
   const patch: TablesUpdate<"expenses"> = { updated_by: actorId };
   if (input.categoryId !== undefined) patch.category_id = input.categoryId ?? null;
   if (input.description !== undefined) patch.description = input.description;
@@ -147,8 +160,10 @@ export async function deleteExpenseCategory(db: Db, id: string) {
   return { deleted: true };
 }
 
-/** Budget items of an event project (expense picker). */
+/** Lines of the project's APPROVED budget (expense picker): a draft or superseded version is never offered. */
 export async function projectBudgetItems(db: Db, projectId: string) {
-  const rows = throwIfError(await db.from("event_budget_items").select("id,description,category,estimated_cost,actual_cost,budget:event_budgets!event_budget_items_budget_id_fkey!inner(project_id,status,version)").eq("budget.project_id", projectId).order("sort_order")) ?? [];
-  return rows.map((r) => ({ id: r.id, description: r.description, category: r.category, estimatedCost: r.estimated_cost, actualCost: r.actual_cost }));
+  const rows = throwIfError(await budgetReader(db).from("event_budget_items")
+    .select("id,description,category,budget:event_budgets!event_budget_items_budget_id_fkey!inner(project_id,status,version)")
+    .eq("budget.project_id", projectId).eq("budget.status", "APPROVED").order("sort_order")) ?? [];
+  return rows.map((r) => ({ id: r.id, description: r.description, category: r.category }));
 }

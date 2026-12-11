@@ -141,17 +141,23 @@ describe("rental scenario — 20 chairs + 10 speakers for 3 days", () => {
     let [i2] = await sql`select status, paid_total, balance_due from public.invoices where id = ${invoiceId}`;
     expect(i2!.status).toBe("PARTIALLY_PAID");
     expect(i2!.balance_due).toBe("2534.300");
-    await sql`select * from public.record_payment(${sql.json({ amount: "2534.300", method: "BANK_TRANSFER", customerId: BANQUE_ATLAS, allocations: [{ invoiceId, amount: "2534.300" }] })})`;
+    // settle deposit: retain 30 for the damage, refund the rest. What is kept is a payment on the final invoice
+    // (migration 0026), so it is settled while the invoice still has a balance: the customer is not charged twice.
+    const [dep] = await sql`select id from public.rental_deposits where order_id = ${orderId}`;
+    const [settled] = await sql`select * from public.settle_rental_deposit(${dep!.id}, 30, 'Damaged chair')`;
+    expect(settled!.status).toBe("PARTIALLY_RETAINED");
+    expect(settled!.refunded_amount).toBe("3170.000");
+    [i2] = await sql`select status, paid_total, balance_due from public.invoices where id = ${invoiceId}`;
+    expect(i2!.paid_total).toBe("1030.000"); // cheque + kept deposit
+    expect(i2!.balance_due).toBe("2504.300");
+    // the customer pays what is left; the amount kept from the deposit cannot be collected again
+    await expect(sql`select * from public.record_payment(${sql.json({ amount: "2534.300", method: "BANK_TRANSFER", customerId: BANQUE_ATLAS, allocations: [{ invoiceId, amount: "2534.300" }] })})`).rejects.toMatchObject({ code: "WE003" });
+    await sql`select * from public.record_payment(${sql.json({ amount: "2504.300", method: "BANK_TRANSFER", customerId: BANQUE_ATLAS, allocations: [{ invoiceId, amount: "2504.300" }] })})`;
     [i2] = await sql`select status, paid_total, balance_due from public.invoices where id = ${invoiceId}`;
     expect(i2!.status).toBe("PAID");
     expect(i2!.balance_due).toBe("0.000");
     // over-allocation refused
     await expect(sql`select * from public.record_payment(${sql.json({ amount: "5", customerId: BANQUE_ATLAS, allocations: [{ invoiceId, amount: "5" }] })})`).rejects.toMatchObject({ code: "WE003" });
-    // settle deposit: retain 30 for the damage, refund the rest
-    const [dep] = await sql`select id from public.rental_deposits where order_id = ${orderId}`;
-    const [settled] = await sql`select * from public.settle_rental_deposit(${dep!.id}, 30, 'Damaged chair')`;
-    expect(settled!.status).toBe("PARTIALLY_RETAINED");
-    expect(settled!.refunded_amount).toBe("3170.000");
     const [closed] = await sql`select * from public.transition_rental_order(${orderId}, 'COMPLETED')`;
     expect(closed!.status).toBe("COMPLETED");
     const [prof] = await sql`select public.rental_order_profitability(${orderId}) as p`;

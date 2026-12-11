@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { PageHeader, Panel, PanelBody, PanelHeader, Stat, Badge, statusTone } from "@wiievent/ui";
 import { requireSession, hasPermission } from "@/server/auth/session";
+import { canSeeRentalFinancials } from "@/server/modules/rental/service";
+import { canSeeProjectFinancials } from "@/server/modules/events/service";
 import { throwIfError } from "@/server/http/errors";
 import { money, compactMoney, percent, dateTime } from "@/lib/format";
 import { DashboardFilters } from "@/components/dashboard/filters";
@@ -27,6 +29,9 @@ function defaultRange() {
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
   const { db, actor } = await requireSession();
+  // Field roles (technician, warehouse, logistics) see what is happening, not what it is worth.
+  const rentalMoney = canSeeRentalFinancials(actor);
+  const projectMoney = canSeeProjectFinancials(actor);
   const def = defaultRange();
   const from = typeof sp.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.from) ? sp.from : def.from;
   const to = typeof sp.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.to) ? sp.to : def.to;
@@ -92,7 +97,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                         <span className="block text-sm font-semibold text-strong truncate">{o.order_number} · {(o.customers as { display_name: string } | null)?.display_name}</span>
                         <span className="block text-xs text-muted">{dateTime(o.starts_at)} → {dateTime(o.ends_at)}</span>
                       </span>
-                      <span className="flex items-center gap-2 shrink-0"><span className="num text-sm">{money(o.total)}</span><Badge tone={statusTone(o.status)}>{o.status}</Badge></span>
+                      <span className="flex items-center gap-2 shrink-0">{rentalMoney ? <span className="num text-sm">{money(o.total)}</span> : null}<Badge tone={statusTone(o.status)}>{o.status}</Badge></span>
                     </Link>
                   </li>
                 ))}
@@ -112,7 +117,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                         <span className="block text-sm font-semibold text-strong truncate">{p.title}</span>
                         <span className="block text-xs text-muted">{dateTime(p.starts_at)}{p.venue_name ? ` · ${p.venue_name}` : ""}</span>
                       </span>
-                      <span className="flex items-center gap-2 shrink-0"><span className="num text-sm">{money(p.contract_value)}</span><Badge tone={statusTone(p.status)}>{p.status}</Badge></span>
+                      <span className="flex items-center gap-2 shrink-0">{projectMoney ? <span className="num text-sm">{money(p.contract_value)}</span> : null}<Badge tone={statusTone(p.status)}>{p.status}</Badge></span>
                     </Link>
                   </li>
                 ))}
