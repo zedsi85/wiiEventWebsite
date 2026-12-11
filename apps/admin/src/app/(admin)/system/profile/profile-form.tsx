@@ -25,3 +25,32 @@ export function ProfileForm({ actor }: { actor: { fullName: string; phone: strin
     </form>
   );
 }
+
+export function PasswordForm({ first }: { first: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const newPassword = String(fd.get("newPassword") ?? "");
+    if (newPassword !== String(fd.get("confirmPassword") ?? "")) { setError("The two new passwords do not match"); return; }
+    setBusy(true); setError(null);
+    try {
+      await api.post("/api/v1/users/me/password", { currentPassword: first ? undefined : String(fd.get("currentPassword") ?? ""), newPassword });
+      toast.success("Password changed");
+      form.reset(); router.refresh();
+    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    // method="post": if the button is pressed before the page is interactive, the browser must not put the passwords in the address bar.
+    <form method="post" onSubmit={submit} className="space-y-4 max-w-md">
+      {first ? null : <Field label="Current password" required htmlFor="pw-current"><Input id="pw-current" name="currentPassword" type="password" autoComplete="current-password" required /></Field>}
+      <Field label="New password" required htmlFor="pw-new" hint="At least 10 characters."><Input id="pw-new" name="newPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>
+      <Field label="Repeat the new password" required htmlFor="pw-confirm"><Input id="pw-confirm" name="confirmPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>
+      {error ? <p className="text-sm text-danger-500">{error}</p> : null}
+      <Button type="submit" variant="primary" loading={busy}>{first ? "Set password" : "Change password"}</Button>
+    </form>
+  );
+}

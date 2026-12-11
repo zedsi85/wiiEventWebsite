@@ -1,12 +1,15 @@
 import { Badge, DescriptionList, PageHeader, Panel, PanelBody, PanelHeader } from "@wiievent/ui";
 import { requireSession } from "@/server/auth/session";
-import { ProfileForm } from "./profile-form";
+import { needsFirstPassword, signedInFromLink } from "@/server/modules/identity/service";
+import { PasswordForm, ProfileForm } from "./profile-form";
 
 export const metadata = { title: "My profile" };
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
-  const { actor } = await requireSession();
+  const { actor, db } = await requireSession();
+  const { data: auth } = await db.auth.getUser();
+  const firstPassword = auth.user ? needsFirstPassword(auth.user) || (await signedInFromLink(db)) : false;
   return (
     <>
       <PageHeader eyebrow="Account" title="My profile" />
@@ -14,6 +17,10 @@ export default async function ProfilePage() {
         <Panel>
           <PanelHeader title="Details" />
           <PanelBody><ProfileForm actor={{ fullName: actor.fullName, phone: null, jobTitle: actor.jobTitle }} /></PanelBody>
+        </Panel>
+        <Panel>
+          <PanelHeader title="Password" description={firstPassword ? "You signed in from an emailed link. Choose a password now: you will need it to sign in next time." : "Change the password you sign in with."} />
+          <PanelBody><PasswordForm first={firstPassword} /></PanelBody>
         </Panel>
         <Panel>
           <PanelHeader title="Access" description="Roles and effective permissions." />

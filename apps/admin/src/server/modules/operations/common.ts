@@ -28,6 +28,8 @@ export function opsError(e: PgError, overlapMessage?: string): AppError {
   }
   const mapped = fromPostgresError(e);
   if (mapped) return mapped;
+  // invalid_parameter_value raised by the workflow functions (over-receipt, missing supplier…): the user can fix it.
+  if (e.code === "22023") return errors.validation(e.message ?? "Invalid value", { message: e.message });
   if (e.code === "PGRST116") return errors.notFound();
   return errors.internal(e.message ?? "Database error", { code: e.code, details: e.details, hint: e.hint });
 }

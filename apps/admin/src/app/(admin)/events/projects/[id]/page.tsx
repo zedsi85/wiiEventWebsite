@@ -24,6 +24,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const { db, actor } = await requirePermission("events.projects.read");
   const can = (c: string) => hasPermission(actor, c);
+  // Contract value, costs and margin are for budget / proposal / finance readers only (not crew, logistics, warehouse).
+  const canMoney = svc.canSeeProjectFinancials(actor);
   const project = await svc.getProject(db, id);
   const [people, activity, proposals, budgets, reqs, planning, documents, profitability, invoices, staff] = await Promise.all([
     svc.listPeople(db),
@@ -33,7 +35,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     safe(svc.projectRequirements(db, id), { equipment: [], staff: [], suppliers: [], assignments: [] }),
     can("events.tasks.read") ? safe(svc.projectPlanning(db, id), { milestones: [], tasks: [] }) : Promise.resolve({ milestones: [], tasks: [] }),
     safe(svc.listProjectDocuments(db, id), []),
-    safe(svc.projectProfitability(db, id), null),
+    canMoney ? safe(svc.projectProfitability(db, id), null) : Promise.resolve(null),
     can("finance.invoices.read") ? safe(svc.projectInvoices(db, id), []) : Promise.resolve([]),
     can("workforce.staff.read") ? safe(svc.staffDirectory(db), []) : Promise.resolve([]),
   ]);
@@ -63,7 +65,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
     ) },
     ...(can("events.tasks.read") ? [{ value: "planning", label: "Planning", content: <PlanningTab projectId={id} milestones={planning.milestones as never} tasks={planning.tasks as never} people={people} canWrite={can("events.tasks.write")} actorId={actor.userId} focusTask={sp.task} /> }] : []),
     { value: "documents", label: `Documents (${documents.length})`, content: <DocumentsTab projectId={id} documents={documents.map((d) => ({ ...d, uploader: name(d.uploaded_by) }))} canWrite={can("events.projects.write")} /> },
-    { value: "finance", label: "Finance", content: <FinanceTab projectId={id} profitability={profitability} invoices={invoices as never} hasApproved={Boolean(project.approved_version_id)} canInvoice={can("finance.invoices.write")} canSeeInvoices={can("finance.invoices.read")} /> },
+    ...(canMoney || can("finance.invoices.read") ? [{ value: "finance", label: "Finance", content: <FinanceTab projectId={id} profitability={profitability} invoices={invoices as never} hasApproved={Boolean(project.approved_version_id)} canInvoice={can("finance.invoices.write")} canSeeInvoices={can("finance.invoices.read")} /> }] : []),
   ];
 
   return (
@@ -79,12 +81,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           {can("events.projects.write") ? <EditProjectButton people={people} project={{ ...project, id, customer_id: project.customer_id, customer_label: customer?.display_name }} /> : null}
         </>}
       />
-      <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {canMoney ? <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Contract value" value={Number(project.contract_value) ? money(project.contract_value, project.currency) : "—"} hint={project.approved_at ? `Approved ${dateTime(project.approved_at)}` : "No approved proposal yet"} />
         <Stat label="Estimated cost" value={money(project.estimated_cost, project.currency)} hint={margin != null ? `Expected margin ${percent(margin)}` : undefined} />
         <Stat label="Actual cost" value={money(project.actual_cost, project.currency)} hint={Number(project.estimated_cost) ? `${percent((Number(project.actual_cost) / Number(project.estimated_cost)) * 100, 0)} of estimate` : undefined} />
         <Stat label="Collected" value={profitability ? money(profitability.collected, project.currency) : "—"} hint={profitability ? `${money(profitability.outstanding, project.currency)} outstanding` : undefined} />
-      </section>
+      </section> : null}
       <ProjectTabs tabs={tabs} initial={sp.tab ?? (sp.task ? "planning" : "overview")} />
     </>
   );

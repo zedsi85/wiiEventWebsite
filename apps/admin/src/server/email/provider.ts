@@ -33,7 +33,7 @@ class BrevoProvider implements EmailProvider {
         to: (Array.isArray(m.to) ? m.to : [m.to]).map((email) => ({ email })),
         cc: m.cc?.length ? m.cc.map((email) => ({ email })) : undefined,
         replyTo: m.replyTo ? { email: m.replyTo } : undefined,
-        subject: m.subject, htmlContent: m.html, textContent: m.text,
+        subject: process.env.NEXT_PUBLIC_ENVIRONMENT === "training" ? `[TRAINING] ${m.subject}` : m.subject, htmlContent: m.html, textContent: m.text,
         attachment: m.attachments?.map((a) => ({ name: a.filename, content: a.content.toString("base64") })),
       }),
       signal: AbortSignal.timeout(20_000),

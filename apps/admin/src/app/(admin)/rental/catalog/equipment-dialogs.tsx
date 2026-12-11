@@ -30,7 +30,10 @@ export function categoryTreeOptions(categories: CategoryOption[]) {
 
 const n = (v: FormDataEntryValue | null) => { const s = opt(v); return s === undefined ? undefined : Number(s); };
 
-export function CreateEquipmentButton({ categories, canPrice }: { categories: CategoryOption[]; canPrice: boolean }) {
+/** Serialized items get one tagged unit per piece: keep the initial batch to a size that is quick to create. */
+const MAX_INITIAL_SERIALIZED = 50;
+
+export function CreateEquipmentButton({ categories, canPrice, stockWarehouse }: { categories: CategoryOption[]; canPrice: boolean; stockWarehouse?: { id: string; name: string } | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,6 +48,11 @@ export function CreateEquipmentButton({ categories, canPrice }: { categories: Ca
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const serialized = fd.get("trackingType") === "SERIALIZED";
+    const stockInput = opt(fd.get("initialStock"));
+    const stock = stockWarehouse && stockInput ? Number(stockInput) : 0;
+    if (!Number.isInteger(stock) || stock < 0) { setError("Quantity in stock must be a whole number"); return; }
+    if (serialized && stock > MAX_INITIAL_SERIALIZED) { setError(`Register at most ${MAX_INITIAL_SERIALIZED} serialized units here; add the rest from the item's Stock tab`); return; }
     setBusy(true); setError(null);
     try {
       const daily = opt(fd.get("dailyPrice"));
@@ -54,14 +62,27 @@ export function CreateEquipmentButton({ categories, canPrice }: { categories: Ca
         brand: opt(fd.get("brand")), model: opt(fd.get("model")), isFeatured: fd.get("isFeatured") === "on", requiresOperator: fd.get("requiresOperator") === "on",
         pricing: canPrice && daily ? { dailyPrice: daily, weekendPrice: opt(fd.get("weekendPrice")), weeklyPrice: opt(fd.get("weeklyPrice")), monthlyPrice: opt(fd.get("monthlyPrice")), depositAmount: opt(fd.get("depositAmount")) ?? "0" } : undefined,
       };
-      const res = await api.post<{ data: { id: string } }>("/api/v1/equipment", body, { idempotencyKey: crypto.randomUUID() });
-      // The item exists from here on: a photo that fails is reported, never a reason to create the item twice.
+      const res = await api.post<{ data: { id: string; sku: string } }>("/api/v1/equipment", body, { idempotencyKey: crypto.randomUUID() });
+      // The item exists from here on: stock or a photo that fails is reported, never a reason to create the item twice.
+      let stockFailed = false;
+      if (stockWarehouse && stock > 0) {
+        try {
+          if (serialized) {
+            for (let i = 1; i <= stock; i++) {
+              await api.post("/api/v1/inventory/assets", { equipmentId: res.data.id, warehouseId: stockWarehouse.id, assetTag: `${res.data.sku}-${String(i).padStart(3, "0")}`, condition: "GOOD" }, { idempotencyKey: crypto.randomUUID() });
+            }
+          } else {
+            await api.post("/api/v1/inventory/movements", { equipmentId: res.data.id, warehouseId: stockWarehouse.id, movementType: "RECEIPT", quantity: stock, reason: "Initial stock" }, { idempotencyKey: crypto.randomUUID() });
+          }
+        } catch (err) { stockFailed = true; toast.error(`Stock not recorded: ${stockErrorMessage(err)}`); }
+      }
       let failed = 0;
       for (const photo of photos) {
         try { await uploadEquipmentImage(res.data.id, photo); } catch (err) { failed++; toast.error(`${photo.name}: ${stockErrorMessage(err)}`); }
       }
+      if (stockFailed) toast.warning("Equipment created, but its stock was not recorded. Receive it from Inventory → Stock.");
       if (failed) toast.warning("Equipment created, but not every photo was saved. Add the missing ones here.");
-      else toast.success(photos.length ? "Equipment created with its photos" : "Equipment created");
+      else if (!stockFailed) toast.success(photos.length ? "Equipment created with its photos" : "Equipment created");
       setOpen(false); setName(""); setSku(""); setSkuTouched(false); setPhotos([]);
       router.push(`/rental/catalog/${res.data.id}${failed ? "?tab=images" : ""}`);
     } catch (err) { setError(stockErrorMessage(err)); } finally { setBusy(false); }
@@ -85,7 +106,12 @@ export function CreateEquipmentButton({ categories, canPrice }: { categories: Ca
               <Field label="Tracking" required htmlFor="eq-track" hint="Serialized = each unit has a tag (speakers, screens). Bulk = counted (chairs, cables).">
                 <Select id="eq-track" name="trackingType" defaultValue="BULK"><option value="BULK">Bulk (quantity)</option><option value="SERIALIZED">Serialized (per asset)</option></Select>
               </Field>
-              <Field label="Unit" htmlFor="eq-unit"><Input id="eq-unit" name="unit" defaultValue="piece" /></Field>
+              <Field label="Unit of measure" htmlFor="eq-unit" hint="How it is counted: piece, set, metre… Not the quantity you own."><Input id="eq-unit" name="unit" defaultValue="piece" maxLength={30} /></Field>
+              {stockWarehouse ? (
+                <Field label="Quantity in stock" htmlFor="eq-stock" hint={`How many you own today, received into ${stockWarehouse.name}. Without stock the website shows the item as unavailable. Serialized items get one tagged unit each (SKU-001, SKU-002…).`}>
+                  <Input id="eq-stock" name="initialStock" type="number" inputMode="numeric" min={0} step={1} placeholder="0" />
+                </Field>
+              ) : null}
               <Field label="Replacement value (TND)" htmlFor="eq-rv"><Input id="eq-rv" name="replacementValue" inputMode="decimal" placeholder="0.000" /></Field>
               <Field label="Internal daily cost (TND)" htmlFor="eq-idc" hint="Used to cost internal use on event projects"><Input id="eq-idc" name="internalDailyCost" inputMode="decimal" /></Field>
               <Field label="Brand / model" htmlFor="eq-brand"><div className="flex gap-2"><Input id="eq-brand" name="brand" placeholder="Brand" /><Input name="model" placeholder="Model" aria-label="Model" /></div></Field>

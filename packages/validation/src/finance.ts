@@ -3,7 +3,7 @@ import {
   BUSINESS_DIVISIONS, CREDIT_NOTE_STATUSES, DEPOSIT_STATUSES, EVENT_PROJECT_STATUSES, EXPENSE_STATUSES, INVOICE_KINDS, INVOICE_STATUSES, PAYMENT_DIRECTIONS,
   PAYMENT_METHODS, PAYMENT_STATUSES, RENTAL_ORDER_STATUSES, SUPPLIER_BILL_STATUSES,
 } from "@wiievent/shared/enums";
-import { isoDate, isoDateTime, longText, money, moneyNonNegative, nonEmpty, pageQuery, percent, shortText, uuid } from "./common";
+import { isoDate, isoDateTime, longText, money, moneyNonNegative, nonEmpty, pageQuery, percent, shortText, uuid, patchOf } from "./common";
 
 export const ACCOUNT_TYPES = ["BANK", "CASH", "MOBILE_MONEY", "OTHER"] as const;
 
@@ -77,7 +77,7 @@ export const invoiceItem = z.object({
   taxRateId: uuid.nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).max(10_000).optional(),
 });
-export const updateInvoiceItem = invoiceItem.partial();
+export const updateInvoiceItem = patchOf(invoiceItem);
 
 export const cancelInvoice = z.object({ reason: nonEmpty.max(1000) });
 
@@ -110,7 +110,7 @@ export const creditNoteItem = z.object({
   taxRateId: uuid.nullable().optional(),
   taxRatePercent: z.coerce.number().min(0).max(100).optional(),
 });
-export const updateCreditNoteItem = creditNoteItem.partial();
+export const updateCreditNoteItem = patchOf(creditNoteItem);
 export const listCreditNotesQuery = pageQuery.extend({ status: creditNoteStatus.optional(), invoiceId: uuid.optional(), customerId: uuid.optional() });
 
 /* ───────────── Payments ───────────── */
@@ -185,7 +185,7 @@ export const createExpense = z.object({
   notes: optionalText(),
   submit: z.boolean().default(false),
 });
-export const updateExpense = createExpense.omit({ submit: true }).partial();
+export const updateExpense = patchOf(createExpense.omit({ submit: true }));
 
 export const transitionExpense = z.object({
   status: expenseStatus,
@@ -199,7 +199,7 @@ export const expenseCategory = z.object({
   parentId: uuid.nullable().optional(),
   isActive: z.boolean().default(true),
 });
-export const updateExpenseCategory = expenseCategory.partial();
+export const updateExpenseCategory = patchOf(expenseCategory);
 
 /* ───────────── Supplier bills ───────────── */
 
@@ -228,7 +228,7 @@ export const createBill = z.object({
   notes: optionalText(),
   status: z.enum(["DRAFT", "RECEIVED"]).default("RECEIVED"),
 });
-export const updateBill = createBill.omit({ status: true }).partial();
+export const updateBill = patchOf(createBill.omit({ status: true }));
 export const transitionBill = z.object({ reason: optionalText(1000) });
 export const payBill = z.object({
   amount: moneyPositive,
@@ -264,7 +264,7 @@ export const financialAccount = z.object({
   isActive: z.boolean().default(true),
   notes: optionalText(),
 });
-export const updateFinancialAccount = financialAccount.partial();
+export const updateFinancialAccount = patchOf(financialAccount);
 
 export const taxRate = z.object({
   code: z.string().trim().min(1).max(20).toUpperCase(),
@@ -275,7 +275,7 @@ export const taxRate = z.object({
   validFrom: isoDate.optional(),
   validTo: isoDate.nullable().optional(),
 });
-export const updateTaxRate = taxRate.partial();
+export const updateTaxRate = patchOf(taxRate);
 
 /* ───────────── Overview, profitability & reports ───────────── */
 

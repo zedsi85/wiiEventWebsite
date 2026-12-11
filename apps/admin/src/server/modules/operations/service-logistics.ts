@@ -59,6 +59,14 @@ export async function getDelivery(db: Db, id: string) {
     .eq("id", id).maybeSingle());
   if (!data) throw errors.notFound("Delivery", id);
   const [withName] = await withDriverNames(db, [data]);
+  // Delivery readers (logistics manager, drivers, crew) do not hold catalog.equipment.read, so RLS returns the items
+  // without their equipment and the loading list shows no names. Name and SKU only are resolved with the service client.
+  const unnamed = [...new Set(data.delivery_items.filter((i) => i.equipment_id && !i.equipment).map((i) => i.equipment_id as string))];
+  if (unnamed.length) {
+    const { data: eq } = await supabaseService().from("equipment").select("id,name,sku").in("id", unnamed);
+    const byId = new Map((eq ?? []).map((e) => [e.id, e]));
+    for (const item of data.delivery_items) { const found = item.equipment ? null : byId.get(item.equipment_id); if (found) item.equipment = found; }
+  }
   return {
     ...withName!,
     delivery_items: [...data.delivery_items].sort((a, b) => a.created_at.localeCompare(b.created_at)),

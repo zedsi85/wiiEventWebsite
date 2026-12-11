@@ -73,3 +73,15 @@ export function paginatedSchema<T extends z.ZodTypeAny>(item: T) {
 export function envelope<T extends z.ZodTypeAny>(data: T) {
   return z.object({ data });
 }
+
+/**
+ * PATCH body from a create schema: every field optional and NO defaults. Zod 4 keeps `.default()` under
+ * `.partial()`, so a plain `create.partial()` writes the default of every field the client did not send
+ * (a notes-only edit reset VAT, discounts, flags). Absent here means "leave unchanged".
+ */
+export function patchOf<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  const shape = Object.fromEntries(Object.entries(schema.shape).map(([k, v]) => [k, v instanceof z.ZodDefault ? v.unwrap() : v])) as {
+    [K in keyof T]: T[K] extends z.ZodDefault<infer I> ? I : T[K];
+  };
+  return z.object(shape).partial();
+}

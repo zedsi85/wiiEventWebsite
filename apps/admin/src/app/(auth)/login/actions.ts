@@ -25,6 +25,9 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     await supabase.auth.signOut();
     return { error: "This account is deactivated. Contact an administrator." };
   }
+  // "Last seen" in System › Users: the time of the last sign-in.
+  const userId = (profile as { id?: string }).id;
+  if (userId) await supabase.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", userId);
   const next = String(formData.get("next") || "/");
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
 }

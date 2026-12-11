@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PROPOSAL_ITEM_CATEGORIES, PURCHASE_ORDER_STATUSES } from "@wiievent/shared/enums";
-import { email, isoDate, isoDateTime, longText, moneyNonNegative, nonEmpty, pageQuery, percent, phone, uuid } from "./common";
+import { email, isoDate, isoDateTime, longText, moneyNonNegative, nonEmpty, pageQuery, percent, phone, uuid, patchOf } from "./common";
 
 export const purchaseOrderStatus = z.enum(PURCHASE_ORDER_STATUSES);
 export const itemCategory = z.enum(PROPOSAL_ITEM_CATEGORIES);
@@ -40,7 +40,7 @@ export const createSupplier = z.object({
   notes: longText.nullish(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
 });
-export const updateSupplier = createSupplier.partial().extend({ isActive: z.boolean().optional() });
+export const updateSupplier = patchOf(createSupplier).extend({ isActive: z.boolean().optional() });
 
 export const createSupplierContact = z.object({
   firstName: nonEmpty.max(80),
@@ -51,7 +51,7 @@ export const createSupplierContact = z.object({
   isPrimary: z.boolean().default(false),
   notes: optText(1000),
 });
-export const updateSupplierContact = createSupplierContact.partial();
+export const updateSupplierContact = patchOf(createSupplierContact);
 
 export const createSupplierService = z.object({
   category: itemCategory.default("SUPPLIER"),
@@ -59,7 +59,7 @@ export const createSupplierService = z.object({
   description: optText(2000),
   isActive: z.boolean().default(true),
 });
-export const updateSupplierService = createSupplierService.partial();
+export const updateSupplierService = patchOf(createSupplierService);
 
 export const createRateCard = z.object({
   serviceId: uuid.nullish(),
@@ -73,7 +73,7 @@ export const createRateCard = z.object({
   isActive: z.boolean().default(true),
   notes: optText(1000),
 });
-export const updateRateCard = createRateCard.partial();
+export const updateRateCard = patchOf(createRateCard);
 
 /* ───────── Purchase orders ───────── */
 
@@ -99,7 +99,7 @@ export const createPurchaseOrderItem = z.object({
   budgetItemId: uuid.nullish(),
   sortOrder: z.coerce.number().int().min(0).max(10_000).optional(),
 });
-export const updatePurchaseOrderItem = createPurchaseOrderItem.partial();
+export const updatePurchaseOrderItem = patchOf(createPurchaseOrderItem);
 
 export const createPurchaseOrder = z
   .object({

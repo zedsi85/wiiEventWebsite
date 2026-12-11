@@ -1,4 +1,6 @@
 import "server-only";
+import { supabaseService } from "@/lib/supabase/server";
+import { hasServiceRole } from "@/lib/env";
 import type { TablesInsert, TablesUpdate } from "@wiievent/database";
 import { errors } from "@wiievent/shared/errors";
 import { paginated } from "@wiievent/shared/pagination";
@@ -52,9 +54,16 @@ export async function getBill(db: Db, id: string) {
   return { ...data, payments };
 }
 
+/**
+ * Reads the purchase order a bill is recorded against. Recording a supplier bill needs `procurement.bills.write`
+ * (checked by the route), not `procurement.orders.read`: the accountant records bills without reading the PO
+ * list, so the header fields used here are read with the service role.
+ */
+const poReader = (db: Db): Db => (hasServiceRole() ? supabaseService() : db);
+
 /** Prefill for "Record supplier bill" from a purchase order. */
 export async function billPrefillFromPurchaseOrder(db: Db, purchaseOrderId: string) {
-  const { data } = await db.from("purchase_orders").select("id,po_number,supplier_id,event_project_id,rental_order_id,net_total,tax_total,total,currency,status,supplier:suppliers!purchase_orders_supplier_id_fkey(id,name,payment_terms_days)").eq("id", purchaseOrderId).maybeSingle();
+  const { data } = await poReader(db).from("purchase_orders").select("id,po_number,supplier_id,event_project_id,rental_order_id,net_total,tax_total,total,currency,status,supplier:suppliers!purchase_orders_supplier_id_fkey(id,name,payment_terms_days)").eq("id", purchaseOrderId).maybeSingle();
   if (!data) return null;
   const { data: existing } = await db.from("supplier_bills").select("id,bill_number,total,status").eq("purchase_order_id", purchaseOrderId).neq("status", "CANCELLED");
   return { ...data, existingBills: existing ?? [] };
@@ -64,7 +73,7 @@ export async function createBill(db: Db, input: z.output<typeof finance.createBi
   let eventProjectId = input.eventProjectId ?? null;
   let rentalOrderId = input.rentalOrderId ?? null;
   if (input.purchaseOrderId) {
-    const { data: po } = await db.from("purchase_orders").select("id,supplier_id,event_project_id,rental_order_id").eq("id", input.purchaseOrderId).maybeSingle();
+    const { data: po } = await poReader(db).from("purchase_orders").select("id,supplier_id,event_project_id,rental_order_id").eq("id", input.purchaseOrderId).maybeSingle();
     if (!po) throw errors.notFound("Purchase order", input.purchaseOrderId);
     if (po.supplier_id !== input.supplierId) throw errors.validation("The purchase order belongs to another supplier", [{ path: "supplierId", message: "Supplier differs from the purchase order" }]);
     eventProjectId = eventProjectId ?? po.event_project_id;

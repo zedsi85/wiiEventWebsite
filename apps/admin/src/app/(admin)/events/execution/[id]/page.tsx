@@ -1,5 +1,5 @@
 import { requirePermission, hasPermission } from "@/server/auth/session";
-import { executionBoard, listPeople } from "@/server/modules/events/service";
+import { canSeeProjectFinancials, executionBoard, listPeople, withoutFinancials } from "@/server/modules/events/service";
 import { ExecutionScreen } from "./execution-screen";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export default async function ExecutionDetailPage({ params }: { params: Promise<
   const pm = board.project.project_manager_id ? people.find((p) => p.id === board.project.project_manager_id) ?? null : null;
   return (
     <ExecutionScreen
-      board={board as never}
+      board={(canSeeProjectFinancials(actor) ? board : { ...board, project: withoutFinancials(board.project) }) as never}
       pm={pm ? { name: pm.full_name, phone: pm.phone, email: pm.email } : null}
       people={people}
       actorId={actor.userId}

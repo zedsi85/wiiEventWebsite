@@ -1,4 +1,5 @@
 import "server-only";
+import { createClient } from "@supabase/supabase-js";
 import type { TablesUpdate, TypedSupabaseClient } from "@wiievent/database";
 import { errors } from "@wiievent/shared/errors";
 import { paginated, type Paginated } from "@wiievent/shared/pagination";
@@ -8,6 +9,8 @@ import { supabaseService } from "@/lib/supabase/server";
 import { hasServiceRole, publicEnv } from "@/lib/env";
 import { applyPage } from "@/server/http/pagination";
 import { throwIfError } from "@/server/http/errors";
+import { emailProvider, NoProviderError } from "@/server/email/provider";
+import { templates } from "@/server/email/templates";
 
 export interface UserRow {
   id: string; email: string; fullName: string; phone: string | null; jobTitle: string | null; avatarUrl: string | null; isActive: boolean; lastSeenAt: string | null; createdAt: string;
@@ -49,23 +52,123 @@ export async function getUser(db: TypedSupabaseClient, id: string): Promise<User
 }
 
 /** Creates the auth user through the service role (invite or password), then assigns roles. */
-export async function createUser(db: TypedSupabaseClient, input: z.output<typeof identity.createUser>, actorId: string): Promise<UserRow> {
+export async function createUser(db: TypedSupabaseClient, input: z.output<typeof identity.createUser>, actorId: string): Promise<UserRow & { linkEmail?: LinkEmailStatus }> {
   if (!hasServiceRole()) throw errors.integrationUnavailable("Supabase service role (needed to create users)");
   const svc = supabaseService();
   const meta = { full_name: input.fullName };
   let userId: string;
+  let linkUrl: string | null = null;
   if (input.password) {
-    const { data, error } = await svc.auth.admin.createUser({ email: input.email, password: input.password, email_confirm: true, user_metadata: meta, phone: input.phone });
+    const { data, error } = await svc.auth.admin.createUser({ email: input.email, password: input.password, email_confirm: true, user_metadata: meta, app_metadata: { password_set: true }, phone: input.phone });
     if (error) throw errors.conflict(error.message);
     userId = data.user.id;
   } else {
-    const { data, error } = await svc.auth.admin.inviteUserByEmail(input.email, { data: meta, redirectTo: `${publicEnv().NEXT_PUBLIC_APP_URL}/auth/callback?next=/system/profile` });
-    if (error) throw errors.conflict(error.message);
-    userId = data.user.id;
+    const link = await issueAccessLink("invite", input.email, meta);
+    userId = link.userId;
+    linkUrl = link.url;
   }
   await svc.from("profiles").update({ full_name: input.fullName, phone: input.phone ?? null, job_title: input.jobTitle ?? null }).eq("id", userId);
   throwIfError(await db.from("user_roles").insert(input.roleIds.map((roleId) => ({ user_id: userId, role_id: roleId, granted_by: actorId }))));
-  return getUser(db, userId);
+  const user = await getUser(db, userId);
+  // The account exists whatever happens to the email: the administrator is told when it could not be sent.
+  return linkUrl ? { ...user, linkEmail: await emailAccessLink("invite", input.email, input.fullName, linkUrl, userId) } : user;
+}
+
+/* ───────────────────────── Invitation and password-reset links ───────────────────────── */
+
+export type AccessLinkKind = "invite" | "recovery";
+export type LinkEmailStatus = "SENT" | "NO_PROVIDER" | "FAILED";
+/** Lifetime of a link, as configured in Supabase Auth (email OTP expiry). */
+const ACCESS_LINK_HOURS = 1;
+
+/**
+ * Creates a one-time sign-in link with the service role. The link opens /auth/confirm on this application,
+ * which exchanges the token for a session; Supabase's own mailer and its redirect are not involved.
+ */
+async function issueAccessLink(kind: AccessLinkKind, email: string, meta?: Record<string, unknown>): Promise<{ userId: string; url: string }> {
+  const svc = supabaseService();
+  const { data, error } = kind === "invite"
+    ? await svc.auth.admin.generateLink({ type: "invite", email, options: { data: meta } })
+    : await svc.auth.admin.generateLink({ type: "recovery", email });
+  if (error || !data.user || !data.properties?.hashed_token) throw errors.conflict(error?.message ?? "Could not create the sign-in link");
+  const url = new URL("/auth/confirm", publicEnv().NEXT_PUBLIC_APP_URL);
+  url.searchParams.set("token_hash", data.properties.hashed_token);
+  url.searchParams.set("type", kind);
+  return { userId: data.user.id, url: url.toString() };
+}
+
+/** Sends the link straight through the provider; email_logs keeps a record without the link itself. */
+async function emailAccessLink(kind: AccessLinkKind, email: string, fullName: string, url: string, userId: string): Promise<LinkEmailStatus> {
+  const tpl = kind === "invite" ? templates.userInvite({ fullName, url, hours: ACCESS_LINK_HOURS }) : templates.passwordReset({ fullName, url, hours: ACCESS_LINK_HOURS });
+  const svc = supabaseService();
+  let status: LinkEmailStatus = "SENT";
+  let messageId: string | null = null;
+  let failure: string | null = null;
+  try {
+    messageId = (await emailProvider().send({ to: email, subject: tpl.subject, html: tpl.html })).id;
+  } catch (e) {
+    status = e instanceof NoProviderError ? "NO_PROVIDER" : "FAILED";
+    failure = (e as Error).message;
+    if (process.env.NODE_ENV === "development") console.info(`[dev] ${kind} link for ${email}: ${url}`);
+  }
+  await svc.from("email_logs").insert({
+    to_email: email, subject: tpl.subject, template: kind === "invite" ? "user_invite" : "password_reset", entity_type: "profile", entity_id: userId,
+    status: status === "SENT" ? "SENT" : status === "NO_PROVIDER" ? "SKIPPED_NO_PROVIDER" : "FAILED", provider: emailProvider().name, provider_message_id: messageId, error: failure,
+    sent_at: status === "SENT" ? new Date().toISOString() : null, attempts: 1, payload: { html: "(one-time link, not stored)" } as never,
+  });
+  return status;
+}
+
+/**
+ * Administrator action: emails a fresh link to a user. An account that never completed its invitation gets a
+ * new invitation; any other account gets a password-reset link.
+ */
+export async function sendAccessLink(db: TypedSupabaseClient, id: string): Promise<{ kind: AccessLinkKind; linkEmail: LinkEmailStatus }> {
+  if (!hasServiceRole()) throw errors.integrationUnavailable("Supabase service role (needed to create sign-in links)");
+  const user = await getUser(db, id);
+  if (!user.isActive) throw errors.conflict("This account is deactivated; reactivate it before sending a link");
+  const { data } = await supabaseService().auth.admin.getUserById(id);
+  if (!data.user) throw errors.notFound("User", id);
+  const kind: AccessLinkKind = data.user.email_confirmed_at ? "recovery" : "invite";
+  const link = await issueAccessLink(kind, user.email);
+  return { kind, linkEmail: await emailAccessLink(kind, user.email, user.fullName, link.url, id) };
+}
+
+/**
+ * Self-service "forgot password". Never reveals whether the address has an account: unknown and deactivated
+ * addresses are silently ignored.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  if (!hasServiceRole()) return;
+  const { data: profile } = await supabaseService().from("profiles").select("id,email,full_name,is_active").ilike("email", email.replace(/[\\%_]/g, "\\$&")).maybeSingle();
+  if (!profile?.is_active) return;
+  try {
+    const link = await issueAccessLink("recovery", profile.email);
+    await emailAccessLink("recovery", profile.email, profile.full_name, link.url, profile.id);
+  } catch { /* same answer to the visitor either way */ }
+}
+
+/** Reads the sign-in methods of the current session from its (already verified) access token. */
+async function sessionMethods(db: TypedSupabaseClient): Promise<{ method: string; timestamp: number }[]> {
+  const { data } = await db.auth.getSession();
+  const payload = data.session?.access_token.split(".")[1];
+  if (!payload) return [];
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { amr?: { method: string; timestamp: number }[] };
+    return Array.isArray(claims.amr) ? claims.amr : [];
+  } catch { return []; }
+}
+
+const LINK_METHODS = ["otp", "recovery", "invite", "magiclink"];
+const LINK_SESSION_SECONDS = 3600;
+
+/**
+ * True when this session was opened from an emailed link less than an hour ago: the holder proved access to
+ * the mailbox, so a new password may be chosen without the current one. Call only after auth.getUser().
+ */
+export async function signedInFromLink(db: TypedSupabaseClient): Promise<boolean> {
+  const now = Date.now() / 1000;
+  return (await sessionMethods(db)).some((m) => LINK_METHODS.includes(m.method) && now - m.timestamp < LINK_SESSION_SECONDS);
 }
 
 export async function updateUser(db: TypedSupabaseClient, id: string, input: z.output<typeof identity.updateUser>, actorId: string): Promise<UserRow> {
@@ -88,6 +191,37 @@ export async function updateUser(db: TypedSupabaseClient, id: string, input: z.o
     await supabaseService().auth.admin.signOut(id, "global").catch(() => undefined);
   }
   return getUser(db, id);
+}
+
+/**
+ * An account that joined through an invitation link has no password until it sets one here; every other
+ * account must prove the current password before changing it.
+ */
+export function needsFirstPassword(user: { invited_at?: string | null; app_metadata?: Record<string, unknown> | null }): boolean {
+  return Boolean(user.invited_at) && user.app_metadata?.password_set !== true;
+}
+
+export async function changeOwnPassword(db: TypedSupabaseClient, input: z.output<typeof identity.changePassword>): Promise<{ changed: true }> {
+  const { data: auth } = await db.auth.getUser();
+  const user = auth.user;
+  if (!user?.email) throw errors.unauthenticated();
+  const invited = needsFirstPassword(user);
+  const first = invited || (await signedInFromLink(db));
+  if (!first) {
+    if (!input.currentPassword) throw errors.validation("Enter your current password");
+    if (input.currentPassword === input.newPassword) throw errors.validation("The new password must be different from the current one");
+    // Checked on a throwaway client so the browser session is untouched whatever the outcome.
+    const env = publicEnv();
+    const probe = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error } = await probe.auth.signInWithPassword({ email: user.email, password: input.currentPassword });
+    if (error) throw errors.validation("The current password is incorrect");
+  }
+  const { error } = await db.auth.updateUser({ password: input.newPassword });
+  if (error) throw errors.validation(error.message);
+  if (invited && hasServiceRole()) {
+    await supabaseService().auth.admin.updateUserById(user.id, { app_metadata: { ...(user.app_metadata ?? {}), password_set: true } });
+  }
+  return { changed: true };
 }
 
 export async function updateOwnProfile(db: TypedSupabaseClient, userId: string, input: z.output<typeof identity.updateMe>): Promise<UserRow> {

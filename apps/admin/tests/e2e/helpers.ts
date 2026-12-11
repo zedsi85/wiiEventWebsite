@@ -8,12 +8,12 @@ export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "Admin12345!";
 /** Database of the local Supabase stack (for assertions the admin API does not cover). */
 export const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
-export async function login(page: Page) {
+export async function login(page: Page, email: string = ADMIN_EMAIL, password: string = ADMIN_PASSWORD) {
   await page.goto(`${ADMIN_URL}/login`);
-  await page.locator("#email").fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 });
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 120_000 });
 }
 
 /** page.goto that tolerates a client-side navigation racing it (dev server, router.replace on mount). */

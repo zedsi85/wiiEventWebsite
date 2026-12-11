@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { analytics, finance, idParam, uuid } from "@wiievent/validation";
+import { analytics, finance, idParam, money, moneyNonNegative, percent, uuid } from "@wiievent/validation";
 import { defineRoute } from "@/server/http/route";
 import * as svc from "./service";
 
@@ -14,6 +14,23 @@ const tAn = ["analytics"];
 const itemParams = z.object({ id: uuid, itemId: uuid });
 const regenerate = z.object({ regenerate: z.enum(["true", "false"]).optional() });
 const READ_FIN = ["finance.overview.read"];
+
+/**
+ * PATCH bodies. The shared update schemas are `create.partial()`, and Zod 4 still applies `.default()` under
+ * `.partial()`: a PATCH that omitted a defaulted field reset it (editing the notes of a supplier bill zeroed its
+ * VAT and was refused once approved, changing a line quantity dropped its discount, renaming an account reset
+ * its type and opening balance). Here the defaulted fields are plain optionals: absent means unchanged.
+ */
+const updateInvoiceItemBody = finance.updateInvoiceItem.extend({ unit: z.string().trim().min(1).max(20).optional(), discountPercent: percent.optional(), discountAmount: moneyNonNegative.optional() });
+const updateCreditNoteItemBody = finance.updateCreditNoteItem.extend({ discountPercent: percent.optional(), discountAmount: moneyNonNegative.optional() });
+const updateExpenseBody = finance.updateExpense.extend({ taxAmount: moneyNonNegative.optional() });
+const updateExpenseCategoryBody = finance.updateExpenseCategory.extend({ isActive: z.boolean().optional() });
+const updateBillBody = finance.updateBill.extend({ taxTotal: moneyNonNegative.optional() });
+const updateAccountBody = finance.updateFinancialAccount.extend({
+  type: finance.accountType.optional(), currency: z.string().length(3).toUpperCase().optional(), openingBalance: money.optional(),
+  isDefault: z.boolean().optional(), isActive: z.boolean().optional(),
+});
+const updateTaxRateBody = finance.updateTaxRate.extend({ isDefault: z.boolean().optional(), isActive: z.boolean().optional() });
 const READ_ANALYTICS = ["analytics.dashboard.read", "finance.overview.read"];
 
 /* ───────────── Invoices ───────────── */
@@ -47,7 +64,7 @@ export const addInvoiceItem = defineRoute({
   handler: ({ db, params, body }) => svc.addInvoiceItem(db, params.id, body),
 });
 export const updateInvoiceItem = defineRoute({
-  method: "PATCH", path: "/api/v1/invoices/{id}/items/{itemId}", summary: "Update a draft invoice line", tags: tInv, permission: "finance.invoices.write", params: itemParams, body: finance.updateInvoiceItem,
+  method: "PATCH", path: "/api/v1/invoices/{id}/items/{itemId}", summary: "Update a draft invoice line", tags: tInv, permission: "finance.invoices.write", params: itemParams, body: updateInvoiceItemBody,
   audit: { action: "invoice.item.update", entityType: "invoice" },
   handler: ({ db, params, body }) => svc.updateInvoiceItem(db, params.id, params.itemId, body),
 });
@@ -102,7 +119,7 @@ export const addCreditNoteItem = defineRoute({
   handler: ({ db, params, body }) => svc.addCreditNoteItem(db, params.id, body),
 });
 export const updateCreditNoteItem = defineRoute({
-  method: "PATCH", path: "/api/v1/credit-notes/{id}/items/{itemId}", summary: "Update a draft credit note line", tags: tCn, permission: "finance.invoices.issue", params: itemParams, body: finance.updateCreditNoteItem,
+  method: "PATCH", path: "/api/v1/credit-notes/{id}/items/{itemId}", summary: "Update a draft credit note line", tags: tCn, permission: "finance.invoices.issue", params: itemParams, body: updateCreditNoteItemBody,
   audit: { action: "credit_note.item.update", entityType: "credit_note" },
   handler: ({ db, params, body }) => svc.updateCreditNoteItem(db, params.id, params.itemId, body),
 });
@@ -174,7 +191,7 @@ export const getExpense = defineRoute({
   handler: ({ db, params }) => svc.getExpense(db, params.id),
 });
 export const updateExpense = defineRoute({
-  method: "PATCH", path: "/api/v1/expenses/{id}", summary: "Edit a draft, submitted or rejected expense", tags: tExp, permission: "finance.expenses.write", params: idParam, body: finance.updateExpense,
+  method: "PATCH", path: "/api/v1/expenses/{id}", summary: "Edit a draft, submitted or rejected expense", tags: tExp, permission: "finance.expenses.write", params: idParam, body: updateExpenseBody,
   audit: { action: "expense.update", entityType: "expense" },
   handler: ({ db, params, body, actor }) => svc.updateExpense(db, params.id, body, actor!.userId),
 });
@@ -208,7 +225,7 @@ export const createExpenseCategory = defineRoute({
   handler: ({ db, body }) => svc.createExpenseCategory(db, body),
 });
 export const updateExpenseCategory = defineRoute({
-  method: "PATCH", path: "/api/v1/expenses/categories/{id}", summary: "Update an expense category", tags: tExp, permission: "finance.accounts.write", params: idParam, body: finance.updateExpenseCategory,
+  method: "PATCH", path: "/api/v1/expenses/categories/{id}", summary: "Update an expense category", tags: tExp, permission: "finance.accounts.write", params: idParam, body: updateExpenseCategoryBody,
   audit: { action: "expense_category.update", entityType: "expense_category" },
   handler: ({ db, params, body }) => svc.updateExpenseCategory(db, params.id, body),
 });
@@ -240,7 +257,7 @@ export const createAccount = defineRoute({
   handler: ({ db, body }) => svc.createAccount(db, body),
 });
 export const updateAccount = defineRoute({
-  method: "PATCH", path: "/api/v1/finance/accounts/{id}", summary: "Update a financial account", tags: tFin, permission: "finance.accounts.write", params: idParam, body: finance.updateFinancialAccount,
+  method: "PATCH", path: "/api/v1/finance/accounts/{id}", summary: "Update a financial account", tags: tFin, permission: "finance.accounts.write", params: idParam, body: updateAccountBody,
   audit: { action: "financial_account.update", entityType: "financial_account" },
   handler: ({ db, params, body }) => svc.updateAccount(db, params.id, body),
 });
@@ -260,7 +277,7 @@ export const createTaxRate = defineRoute({
   handler: ({ db, body }) => svc.createTaxRate(db, body),
 });
 export const updateTaxRate = defineRoute({
-  method: "PATCH", path: "/api/v1/finance/tax-rates/{id}", summary: "Update a tax rate (existing lines keep their stored rate)", tags: tFin, permission: "finance.accounts.write", params: idParam, body: finance.updateTaxRate,
+  method: "PATCH", path: "/api/v1/finance/tax-rates/{id}", summary: "Update a tax rate (existing lines keep their stored rate)", tags: tFin, permission: "finance.accounts.write", params: idParam, body: updateTaxRateBody,
   audit: { action: "tax_rate.update", entityType: "tax_rate" },
   handler: ({ db, params, body }) => svc.updateTaxRate(db, params.id, body),
 });
@@ -316,7 +333,7 @@ export const getBill = defineRoute({
   handler: ({ db, params }) => svc.getBill(db, params.id),
 });
 export const updateBill = defineRoute({
-  method: "PATCH", path: "/api/v1/finance/bills/{id}", summary: "Update a supplier bill (amounts frozen once approved)", tags: tBill, permission: "procurement.bills.write", params: idParam, body: finance.updateBill,
+  method: "PATCH", path: "/api/v1/finance/bills/{id}", summary: "Update a supplier bill (amounts frozen once approved)", tags: tBill, permission: "procurement.bills.write", params: idParam, body: updateBillBody,
   audit: { action: "supplier_bill.update", entityType: "supplier_bill" },
   handler: ({ db, params, body, actor }) => svc.updateBill(db, params.id, body, actor!.userId),
 });

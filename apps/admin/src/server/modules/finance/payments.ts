@@ -60,6 +60,18 @@ export async function getPayment(db: Db, id: string) {
 
 /** Records a payment through `record_payment` (manual provider: cash, transfer, cheque, card terminal). */
 export async function recordPayment(db: Db, input: z.output<typeof finance.recordPayment>) {
+  if (input.rentalDepositId) {
+    // A deposit receipt marks the whole deposit as HELD and the settlement refunds the deposit amount:
+    // the receipt must therefore be the full amount of a deposit that is still awaited.
+    const { data: dep } = await db.from("rental_deposits").select("id,status,amount").eq("id", input.rentalDepositId).maybeSingle();
+    if (!dep) throw errors.notFound("Rental deposit", input.rentalDepositId);
+    if (input.direction !== "INBOUND") throw errors.validation("Deposit refunds are recorded by settling the deposit", [{ path: "direction", message: "Use the deposit settlement" }]);
+    if (dep.status !== "PENDING") throw errors.conflict(`Deposit is ${dep.status}; only a pending deposit can be received`);
+    if (Math.round(Number(input.amount) * 1000) !== Math.round(Number(dep.amount) * 1000)) {
+      throw errors.validation(`The receipt must equal the deposit amount (${Number(dep.amount).toFixed(3)})`, [{ path: "amount", message: `Deposit amount is ${Number(dep.amount).toFixed(3)}` }]);
+    }
+    if (input.allocations.length) throw errors.validation("A deposit receipt cannot be allocated to invoices", [{ path: "allocations", message: "Remove the allocations" }]);
+  }
   const receivedAt = input.receivedAt && /^\d{4}-\d{2}-\d{2}$/.test(input.receivedAt) ? `${input.receivedAt}T12:00:00+01:00` : input.receivedAt;
   const payload = {
     direction: input.direction, method: input.method, amount: input.amount, currency: input.currency, accountId: input.accountId, customerId: input.customerId,

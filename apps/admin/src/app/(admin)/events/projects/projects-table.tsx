@@ -25,7 +25,7 @@ function DateFilter({ param, label }: { param: string; label: string }) {
   );
 }
 
-export function ProjectsTable({ people, ...props }: { rows: ProjectRow[]; people: { value: string; label: string }[]; total: number; page: number; pageSize: number; sort?: string; order?: "asc" | "desc" }) {
+export function ProjectsTable({ people, showContract, ...props }: { rows: ProjectRow[]; showContract: boolean; people: { value: string; label: string }[]; total: number; page: number; pageSize: number; sort?: string; order?: "asc" | "desc" }) {
   return (
     <DataTable<ProjectRow>
       {...props}
@@ -53,7 +53,7 @@ export function ProjectsTable({ people, ...props }: { rows: ProjectRow[]; people
         { key: "customer", header: "Customer", cell: (r) => r.customer?.display_name ?? "—" },
         { key: "starts_at", header: "Event", sortable: true, cell: (r) => <span className="text-xs"><span className="block num">{dateTime(r.starts_at)}</span><span className="block text-muted">{[r.venue_name, r.city].filter(Boolean).join(", ")}</span></span> },
         { key: "pm", header: "PM", cell: (r) => r.pm_name ?? <span className="text-neutral-400">—</span> },
-        { key: "contract_value", header: "Contract", sortable: true, align: "right", cell: (r) => (Number(r.contract_value) ? money(r.contract_value, r.currency) : "—") },
+        ...(showContract ? [{ key: "contract_value", header: "Contract", sortable: true, align: "right" as const, cell: (r: ProjectRow) => (Number(r.contract_value) ? money(r.contract_value, r.currency) : "—") }] : []),
         { key: "status", header: "Status", sortable: true, cell: (r) => <Badge tone={statusTone(r.status)}>{humanize(r.status)}</Badge> },
       ]}
     />

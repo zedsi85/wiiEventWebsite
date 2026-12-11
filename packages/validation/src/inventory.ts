@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ASSET_CONDITIONS, ASSET_STATUSES, MAINTENANCE_STATUSES, MOVEMENT_TYPES } from "@wiievent/shared/enums";
-import { isoDate, isoDateTime, moneyNonNegative, nonEmpty, pageQuery, uuid } from "./common";
+import { isoDate, isoDateTime, moneyNonNegative, nonEmpty, pageQuery, uuid, patchOf } from "./common";
 
 export const MAINTENANCE_KINDS = ["PREVENTIVE", "REPAIR", "INSPECTION", "CALIBRATION"] as const;
 export const TRANSFER_STATUSES = ["DRAFT", "IN_TRANSIT", "RECEIVED", "CANCELLED"] as const;
@@ -38,7 +38,7 @@ export const createWarehouse = z.object({
   isActive: z.boolean().default(true),
   notes: optText(5000),
 });
-export const updateWarehouse = createWarehouse.partial().extend({
+export const updateWarehouse = patchOf(createWarehouse).extend({
   isDefault: z.boolean().optional(),
   isActive: z.boolean().optional(),
   country: z.string().trim().length(2).toUpperCase().optional(),

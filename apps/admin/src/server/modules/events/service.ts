@@ -15,6 +15,7 @@ import { signedDocumentUrl } from "@/server/pdf/storage";
 import { queueEmail } from "@/server/email/send";
 import { templates } from "@/server/email/templates";
 import { toRange } from "@/components/events/lib";
+import { hasAnyPermission, type Actor } from "@/lib/permissions";
 
 type Db = TypedSupabaseClient;
 type In<T extends z.ZodType> = z.output<T>;
@@ -142,6 +143,9 @@ export async function assignBrief(db: Db, id: string, userId: string | null) {
 }
 
 export async function convertBrief(db: Db, id: string, input: In<typeof events.convertBrief>) {
+  // create_project_from_brief does not look at the brief status: a DECLINED brief (lead LOST) would become a project.
+  const { data: brief } = await db.from("event_briefs").select("status").eq("id", id).maybeSingle();
+  if (brief?.status === "DECLINED") throw errors.invalidTransition("DECLINED", "CONVERTED", "event brief");
   return throwIfError(await db.rpc("create_project_from_brief", {
     p_brief_id: id, p_customer_id: input.customerId, p_project_manager_id: input.projectManagerId, p_sales_owner_id: input.salesOwnerId,
   }));
@@ -152,6 +156,17 @@ export async function declineBrief(db: Db, id: string, reason: string) {
 }
 
 /* ───────────────────────── Projects ───────────────────────── */
+
+/**
+ * Who may see a project's money (contract value, estimated / actual cost, margin): readers of budgets,
+ * proposals or the finance overview. Crew, logistics and warehouse roles read projects for the
+ * operational data only, so these figures are blanked for them (API, project pages, execution screen).
+ */
+export const PROJECT_FINANCIALS_READ = ["events.budgets.read", "events.proposals.read", "finance.overview.read"];
+export const canSeeProjectFinancials = (actor: Pick<Actor, "permissions"> | null | undefined) => hasAnyPermission(actor, PROJECT_FINANCIALS_READ);
+export function withoutFinancials<T extends object>(row: T): Omit<T, "contract_value" | "estimated_cost" | "actual_cost"> & { contract_value: null; estimated_cost: null; actual_cost: null } {
+  return { ...row, contract_value: null, estimated_cost: null, actual_cost: null };
+}
 
 const PROJECT_LIST = "id,project_number,status,title,event_type,starts_at,ends_at,setup_starts_at,dismantle_ends_at,venue_name,city,expected_attendees,project_manager_id,sales_owner_id,contract_value,estimated_cost,actual_cost,currency,created_at,customer:customers(id,display_name)";
 
@@ -320,6 +335,11 @@ export async function projectInvoices(db: Db, id: string) {
 }
 
 export async function createProjectInvoice(db: Db, id: string, input: In<typeof events.createProjectInvoice>) {
+  // create_invoice_from_event_project re-bills every proposal line each time it is called: a second FINAL invoice
+  // (or a deposit after the balance) would invoice the customer twice.
+  const { data: existing } = await db.from("invoices").select("id,invoice_number,draft_reference,status").eq("event_project_id", id).eq("kind", "FINAL").neq("status", "CANCELLED").limit(1);
+  const final = existing?.[0];
+  if (final) throw errors.conflict(`This project already has a final invoice (${final.invoice_number ?? final.draft_reference ?? "draft"}, ${final.status}). Cancel or delete it first, or use a credit note.`, { invoiceId: final.id });
   return throwIfError(await db.rpc("create_invoice_from_event_project", { p_project_id: id, p_kind: input.kind, p_percent: input.kind === "DEPOSIT" ? input.percent : 100 }));
 }
 
@@ -329,10 +349,12 @@ export async function projectRequirements(db: Db, id: string) {
   const [eq, staff, sup, assignments] = await Promise.all([
     db.from("event_equipment_requirements").select("id,equipment_id,warehouse_id,quantity,starts_at,ends_at,status,internal_cost,notes,equipment:equipment(id,sku,name,tracking_type),warehouse:warehouses(id,name)").eq("project_id", id).order("created_at"),
     db.from("event_staff_requirements").select("id,role_title,skill_code,headcount,starts_at,ends_at,budgeted_cost,status,notes").eq("project_id", id).order("created_at"),
-    db.from("event_supplier_requirements").select("id,supplier_id,category,description,quantity,estimated_cost,purchase_order_id,status,notes,supplier:suppliers(id,name),purchase_order:purchase_orders(id,po_number,status,total)").eq("project_id", id).order("created_at"),
+    db.from("event_supplier_requirements").select("id,supplier_id,category,description,quantity,estimated_cost,purchase_order_id,status,notes,supplier:suppliers(id,name),purchase_order:purchase_orders!event_supplier_requirements_po_fk(id,po_number,status,total)").eq("project_id", id).order("created_at"),
     db.from("staff_assignments").select("id,staff_type,staff_id,staff_requirement_id,role_title,period,status,rate_kind,rate_amount,planned_cost,actual_cost").eq("event_project_id", id).neq("status", "CANCELLED"),
   ]);
-  if (eq.error) throw errors.internal(eq.error.message);
+  // Requirements and purchase orders reference each other (two foreign keys), so the embed above names its
+  // relationship; a failing query must surface instead of showing an empty list.
+  for (const r of [eq, staff, sup]) if (r.error) throw errors.internal(r.error.message);
   return { equipment: eq.data ?? [], staff: staff.data ?? [], suppliers: sup.data ?? [], assignments: assignments.data ?? [] };
 }
 
@@ -352,8 +374,10 @@ export async function assignStaffToRequirement(db: Db, projectId: string, reqId:
 }
 
 export async function createPurchaseOrderFromRequirement(db: Db, projectId: string, reqId: string, supplierId?: string) {
-  const { data: req } = await db.from("event_supplier_requirements").select("id").eq("id", reqId).eq("project_id", projectId).maybeSingle();
+  const { data: req } = await db.from("event_supplier_requirements").select("id,supplier_id,purchase_order_id").eq("id", reqId).eq("project_id", projectId).maybeSingle();
   if (!req) throw errors.notFound("Supplier requirement", reqId);
+  // The SQL function raises invalid_parameter_value (a 500 through the shared mapper) when no supplier is known.
+  if (!supplierId && !req.supplier_id && !req.purchase_order_id) throw errors.validation("Choose a supplier for this requirement", [{ path: "supplierId", message: "A supplier must be chosen" }]);
   return throwIfError(await db.rpc("create_purchase_order_from_requirement", { p_requirement_id: reqId, p_supplier_id: supplierId }));
 }
 
@@ -555,6 +579,11 @@ export async function newProposalVersion(db: Db, id: string) {
  * reported back but never roll back the issued state.
  */
 export async function sendProposal(db: Db, id: string, input: In<typeof events.sendProposal>, actorId: string) {
+  // send_event_proposal sets the proposal to SENT whatever its status: re-sending an ACCEPTED proposal would
+  // reopen it (and allow a second approval, with a second budget and task set).
+  const { data: current } = await db.from("event_proposals").select("status").eq("id", id).maybeSingle();
+  if (!current) throw errors.notFound("Proposal", id);
+  if (["ACCEPTED", "CANCELLED", "SUPERSEDED", "EXPIRED"].includes(current.status)) throw errors.invalidTransition(current.status, "SENT", "proposal");
   const sent = throwIfError(await db.rpc("send_event_proposal", { p_proposal_id: id, p_to_email: input.toEmail }))!;
   const result: { proposal: typeof sent; documentId: string | null; emailQueued: boolean; warnings: string[] } = { proposal: sent, documentId: null, emailQueued: false, warnings: [] };
   const versionId = sent.current_version_id;

@@ -96,6 +96,8 @@ export function fromPostgresError(e: { code?: string; message?: string; details?
     case "23P01": return errors.assetUnavailable({ detail: e.details });
     case "42501": return errors.forbidden("Row-level security denied this operation");
     case "P0001": return errors.conflict(e.message ?? "Operation rejected", { hint: e.hint });
+    // invalid_parameter_value raised by the workflow functions (over-receipt, missing supplier…): the user can fix it.
+    case "22023": return errors.validation(e.message ?? "Invalid value", { message: e.message });
     default: return null;
   }
 }

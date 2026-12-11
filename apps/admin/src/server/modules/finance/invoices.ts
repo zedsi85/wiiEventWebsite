@@ -87,10 +87,20 @@ export async function getInvoice(db: Db, id: string) {
 
 export async function createInvoice(db: Db, input: z.output<typeof finance.createInvoice>, actorId: string) {
   if (input.source === "RENTAL_ORDER") {
+    // One final invoice per order (same rule as the rental order page): a second one would bill every line again.
+    if (input.kind === "FINAL") {
+      const { data: existing } = await db.from("invoices").select("id,invoice_number,status").eq("rental_order_id", input.rentalOrderId).eq("kind", "FINAL").neq("status", "CANCELLED").limit(1).maybeSingle();
+      if (existing) throw errors.conflict(`This order already has a final invoice (${existing.invoice_number ?? "draft"}); cancel or delete it before creating another`, { invoiceId: existing.id, status: existing.status });
+    }
     const inv = row(check(await db.rpc("create_invoice_from_rental_order", { p_order_id: input.rentalOrderId, p_kind: input.kind })), "Invoice");
     return { id: inv.id };
   }
   if (input.source === "EVENT_PROJECT") {
+    // One final invoice per project (same rule as the project's Finance tab): a second one would bill every line again.
+    if (input.kind === "FINAL") {
+      const { data: existing } = await db.from("invoices").select("id,invoice_number,status").eq("event_project_id", input.eventProjectId).eq("kind", "FINAL").neq("status", "CANCELLED").limit(1).maybeSingle();
+      if (existing) throw errors.conflict(`This project already has a final invoice (${existing.invoice_number ?? "draft"}); cancel or delete it before creating another`, { invoiceId: existing.id, status: existing.status });
+    }
     const inv = row(check(await db.rpc("create_invoice_from_event_project", { p_project_id: input.eventProjectId, p_kind: input.kind, p_percent: input.percent })), "Invoice");
     return { id: inv.id };
   }

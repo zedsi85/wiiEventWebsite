@@ -83,3 +83,14 @@ additional_redirect_urls = ["https://admin.wiievent.com/auth/callback"]
 
 [remotes.production.auth.email]
 enable_confirmations = true
+
+# Training copy for staff practice (fake data). Applied with `supabase config push --remote=rrbmvdomiuoidiwqewta`.
+[remotes.training]
+project_id = "rrbmvdomiuoidiwqewta"
+
+[remotes.training.auth]
+site_url = "https://wiievent-training.vercel.app"
+additional_redirect_urls = ["https://wiievent-training.vercel.app/auth/callback"]
+
+[remotes.training.auth.email]
+enable_confirmations = true

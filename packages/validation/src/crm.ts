@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CUSTOMER_TYPES, LEAD_SOURCES, LEAD_STATUSES, BUSINESS_DIVISIONS } from "@wiievent/shared/enums";
-import { address, email, isoDate, isoDateTime, longText, moneyNonNegative, nonEmpty, pageQuery, phone, shortText, uuid } from "./common";
+import { address, email, isoDate, isoDateTime, longText, moneyNonNegative, nonEmpty, pageQuery, phone, shortText, uuid, patchOf } from "./common";
 
 export const customerType = z.enum(CUSTOMER_TYPES);
 export const leadStatus = z.enum(LEAD_STATUSES);
@@ -35,7 +35,7 @@ export const createCustomer = z.object({
   primaryContact: z.object({ firstName: nonEmpty.max(80), lastName: z.string().trim().max(80).default(""), email: email.optional(), phone: phone.optional(), jobTitle: shortText.optional() }).optional(),
 });
 
-export const updateCustomer = createCustomer.omit({ address: true, primaryContact: true }).partial().extend({ isActive: z.boolean().optional() });
+export const updateCustomer = patchOf(createCustomer.omit({ address: true, primaryContact: true })).extend({ isActive: z.boolean().optional() });
 
 export const createContact = z.object({
   firstName: nonEmpty.max(80),
@@ -48,10 +48,10 @@ export const createContact = z.object({
   receivesInvoices: z.boolean().default(false),
   notes: longText.optional(),
 });
-export const updateContact = createContact.partial();
+export const updateContact = patchOf(createContact);
 
 export const createAddress = address;
-export const updateAddress = address.partial();
+export const updateAddress = patchOf(address);
 
 export const createNote = z.object({ body: nonEmpty.max(5000), isPinned: z.boolean().default(false) });
 
@@ -79,7 +79,7 @@ export const createLead = z.object({
   ownerId: uuid.optional(),
   nextActionAt: isoDateTime.optional(),
 });
-export const updateLead = createLead.partial().extend({ lostReason: z.string().trim().max(500).optional() });
+export const updateLead = patchOf(createLead).extend({ lostReason: z.string().trim().max(500).optional() });
 
 export const transitionLead = z.object({ status: leadStatus, reason: z.string().trim().max(500).optional() });
 

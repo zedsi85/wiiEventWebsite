@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { Button, Input, Label } from "@wiievent/ui";
 import { signInAction, type SignInState } from "./actions";
@@ -14,7 +15,10 @@ export function LoginForm({ next, initialError }: { next?: string; initialError?
         <Input id="email" name="email" type="email" autoComplete="email" required placeholder="you@wiievent.com" />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="password">Password</Label>
+        <div className="flex items-baseline justify-between">
+          <Label htmlFor="password">Password</Label>
+          <Link href="/auth/forgot-password" className="text-xs text-muted underline">Forgot password?</Link>
+        </div>
         <Input id="password" name="password" type="password" autoComplete="current-password" required minLength={8} />
       </div>
       {state.error ? (

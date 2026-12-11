@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil } from "lucide-react";
+import { Mail, Plus, Pencil } from "lucide-react";
 import { Button, Checkbox, Dialog, DialogContent, DialogTrigger, Field, Input } from "@wiievent/ui";
 import { api, errorMessage } from "@/lib/api-client";
 import type { RoleRow, UserRow } from "@/server/modules/identity/service";
@@ -31,11 +31,13 @@ export function CreateUserButton({ roles }: { roles: RoleRow[] }) {
     const fd = new FormData(e.currentTarget);
     setBusy(true); setError(null);
     try {
-      await api.post("/api/v1/users", {
+      const created = await api.post<{ data: { linkEmail?: "SENT" | "NO_PROVIDER" | "FAILED" } }>("/api/v1/users", {
         email: fd.get("email"), fullName: fd.get("fullName"), phone: fd.get("phone") || undefined, jobTitle: fd.get("jobTitle") || undefined, roleIds,
         password: mode === "password" ? fd.get("password") : undefined,
       });
-      toast.success(mode === "invite" ? "Invitation sent" : "User created");
+      if (mode === "password") toast.success("User created");
+      else if (created.data.linkEmail === "SENT") toast.success("Invitation sent");
+      else toast.warning("User created, but the invitation email could not be sent. Open the user and choose “Email a sign-in link” to try again.", { duration: 12000 });
       setOpen(false); setRoleIds([]); router.refresh();
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   };
@@ -78,6 +80,16 @@ export function EditUserButton({ user, roles, isSelf }: { user: UserRow; roles: 
   const [active, setActive] = useState(user.isActive);
   const [error, setError] = useState<string | null>(null);
 
+  const [sending, setSending] = useState(false);
+  const sendLink = async () => {
+    setSending(true); setError(null);
+    try {
+      const res = (await api.post<{ data: { kind: "invite" | "recovery"; linkEmail: "SENT" | "NO_PROVIDER" | "FAILED" } }>(`/api/v1/users/${user.id}/access-link`, {})).data;
+      if (res.linkEmail === "SENT") toast.success(res.kind === "invite" ? `Invitation sent to ${user.email}` : `Password-reset link sent to ${user.email}`);
+      else setError(res.linkEmail === "NO_PROVIDER" ? "The email could not be sent: no email provider is configured." : "The email provider refused the message. Try again in a moment.");
+    } catch (err) { setError(errorMessage(err)); } finally { setSending(false); }
+  };
+
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -101,6 +113,12 @@ export function EditUserButton({ user, roles, isSelf }: { user: UserRow; roles: 
           </div>
           <Field label="Roles"><RolePicker roles={roles} value={roleIds} onChange={setRoleIds} /></Field>
           <Checkbox checked={active} disabled={isSelf} onChange={(e) => setActive(e.target.checked)} label={isSelf ? "Active (you cannot deactivate yourself)" : "Account is active"} />
+          {isSelf || !user.isActive ? null : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line p-3">
+              <p className="text-xs text-muted max-w-sm">Forgotten password or invitation never opened? Email this person a one-time link to choose a password.</p>
+              <Button variant="secondary" size="sm" leftIcon={<Mail className="h-3.5 w-3.5" />} loading={sending} onClick={sendLink}>Email a sign-in link</Button>
+            </div>
+          )}
           {error ? <p className="text-sm text-danger-500">{error}</p> : null}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>

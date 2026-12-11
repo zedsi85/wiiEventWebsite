@@ -1,4 +1,5 @@
 import "server-only";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { TypedSupabaseClient } from "@wiievent/database";
 import { errors } from "@wiievent/shared/errors";
@@ -44,6 +45,7 @@ export async function requireSession(): Promise<Session> {
 
 export async function requirePermission(...codes: string[]): Promise<Session> {
   const s = await requireSession();
-  if (codes.length && !hasAnyPermission(s.actor, codes)) throw errors.forbidden(undefined, { required: codes });
+  // Pages only: a refused page shows a plain "no access" screen instead of the generic error screen.
+  if (codes.length && !hasAnyPermission(s.actor, codes)) redirect(`/no-access?need=${encodeURIComponent(codes.join(","))}`);
   return s;
 }

@@ -83,7 +83,10 @@ export const declineBrief = defineRoute({
 
 export const listProjects = defineRoute({
   method: "GET", path: "/api/v1/events/projects", summary: "List event projects", tags: projectTags, permission: "events.projects.read", query: events.listProjectsQuery,
-  handler: ({ db, query }) => svc.listProjects(db, query),
+  handler: async ({ db, query, actor }) => {
+    const page = await svc.listProjects(db, query);
+    return svc.canSeeProjectFinancials(actor) ? page : { ...page, data: page.data.map(svc.withoutFinancials) };
+  },
 });
 export const createProject = defineRoute({
   method: "POST", path: "/api/v1/events/projects", summary: "Create an event project without a brief", tags: projectTags, permission: "events.projects.write", body: events.createProject, idempotent: true,
@@ -92,7 +95,10 @@ export const createProject = defineRoute({
 });
 export const getProject = defineRoute({
   method: "GET", path: "/api/v1/events/projects/{id}", summary: "Event project with customer and contacts", tags: projectTags, permission: "events.projects.read", params: idParam,
-  handler: ({ db, params }) => svc.getProject(db, params.id),
+  handler: async ({ db, params, actor }) => {
+    const project = await svc.getProject(db, params.id);
+    return svc.canSeeProjectFinancials(actor) ? project : svc.withoutFinancials(project);
+  },
 });
 export const updateProject = defineRoute({
   method: "PATCH", path: "/api/v1/events/projects/{id}", summary: "Update project details (not status)", tags: projectTags, permission: "events.projects.write", params: idParam, body: events.updateProject,
@@ -149,7 +155,7 @@ export const deleteProjectDocument = defineRoute({
 });
 
 export const projectProfitability = defineRoute({
-  method: "GET", path: "/api/v1/events/projects/{id}/profitability", summary: "Contract vs invoiced vs collected, estimated vs actual cost, margin", tags: projectTags, permission: "events.projects.read", params: idParam,
+  method: "GET", path: "/api/v1/events/projects/{id}/profitability", summary: "Contract vs invoiced vs collected, estimated vs actual cost, margin", tags: projectTags, permission: svc.PROJECT_FINANCIALS_READ, params: idParam,
   handler: ({ db, params }) => svc.projectProfitability(db, params.id),
 });
 export const listProjectInvoices = defineRoute({

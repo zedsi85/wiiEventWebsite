@@ -40,6 +40,12 @@ export const updateUser = z.object({
   roleIds: z.array(uuid).optional(),
 });
 
+/** A user changing their own password. `currentPassword` is required unless the account never had one (joined by invitation link). */
+export const changePassword = z.object({
+  currentPassword: z.string().max(128).optional(),
+  newPassword: z.string().min(10, "Use at least 10 characters").max(128),
+});
+
 export const updateMe = z.object({
   fullName: nonEmpty.max(120).optional(),
   phone: z.string().trim().max(32).nullable().optional(),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DELIVERY_KINDS, DELIVERY_STATUSES, INCIDENT_SEVERITIES, STAFF_TYPES } from "@wiievent/shared/enums";
-import { isoDate, isoDateTime, moneyNonNegative, nonEmpty, pageQuery, phone, uuid } from "./common";
+import { isoDate, isoDateTime, moneyNonNegative, nonEmpty, pageQuery, phone, uuid, patchOf } from "./common";
 import { postalAddress } from "./procurement";
 
 export const deliveryKind = z.enum(DELIVERY_KINDS);
@@ -75,7 +75,7 @@ export const createRouteStop = z.object({
   departedAt: isoDateTime.nullish(),
   notes: optText(1000),
 });
-export const updateRouteStop = createRouteStop.partial();
+export const updateRouteStop = patchOf(createRouteStop);
 
 export const updateChecklistItem = z.object({ isDone: z.boolean() });
 
@@ -122,7 +122,7 @@ export const createVehicle = z.object({
   isActive: z.boolean().default(true),
   notes: optText(2000),
 });
-export const updateVehicle = createVehicle.partial();
+export const updateVehicle = patchOf(createVehicle);
 
 export const listDriversQuery = pageQuery.extend({ active: bool.optional() });
 
@@ -136,4 +136,4 @@ export const createDriver = z.object({
   isActive: z.boolean().default(true),
   notes: optText(2000),
 });
-export const updateDriver = createDriver.omit({ staffType: true, staffId: true }).partial();
+export const updateDriver = patchOf(createDriver.omit({ staffType: true, staffId: true }));

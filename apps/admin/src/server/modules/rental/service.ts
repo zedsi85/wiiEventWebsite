@@ -141,6 +141,12 @@ export async function identifyRequestCustomer(db: Db, id: string, customerId?: s
 }
 
 export async function createQuotationFromRequest(db: Db, id: string) {
+  // create_quotation_from_request sets the request back to QUOTED whatever its state: a declined, cancelled or
+  // already ordered request must stay as it is.
+  const { data: r } = await db.from("rental_requests").select("status").eq("id", id).maybeSingle();
+  if (r && ["DECLINED", "CANCELLED", "CONVERTED"].includes(r.status)) {
+    throw new AppError("INVALID_STATE_TRANSITION", `Request is ${r.status}; it can no longer be quoted${r.status === "CONVERTED" ? " (revise its quotation or record a new request)" : ""}`, { from: r.status, to: "QUOTED" });
+  }
   const q = throwIfError(await db.rpc("create_quotation_from_request", { p_request_id: id })) as { id: string; quotation_number: string };
   return { id: q.id, quotationNumber: q.quotation_number };
 }
@@ -306,7 +312,7 @@ export async function addQuotationItem(db: Db, id: string, input: In<typeof rent
 export async function updateQuotationItem(db: Db, id: string, itemId: string, input: In<typeof rental.updateQuotationItem>) {
   const q = await loadQuotationHeader(db, id);
   assertDraft(q.status);
-  const { data: item } = await db.from("rental_quotation_items").select("id,equipment_id,quantity,unit_price").eq("id", itemId).eq("quotation_id", id).maybeSingle();
+  const { data: item } = await db.from("rental_quotation_items").select("id,equipment_id,quantity,unit_price,is_optional").eq("id", itemId).eq("quotation_id", id).maybeSingle();
   if (!item) throw errors.notFound("Quotation line", itemId);
   const patch: TablesUpdate<"rental_quotation_items"> = {};
   if (input.description !== undefined) patch.description = input.description;
@@ -329,18 +335,49 @@ export async function updateQuotationItem(db: Db, id: string, itemId: string, in
     patch.days = pr.days;
     patch.daily_rate = Number(dec(pr.unit_period_price).div(pr.days).toFixed(3));
   }
+  // The deposit follows the billable quantity of a catalog line, as it does when the line is added.
+  const newQuantity = input.quantity ?? Number(item.quantity);
+  const newOptional = input.isOptional ?? item.is_optional;
+  const depositChanges = Boolean(item.equipment_id) && (newQuantity !== Number(item.quantity) || newOptional !== item.is_optional);
+  const depositPerUnit = depositChanges ? await catalogDepositPerUnit(db, item.equipment_id!, q, newQuantity) : dec(0);
   const { error } = await db.from("rental_quotation_items").update(patch).eq("id", itemId).eq("quotation_id", id);
   if (error) throw throwable(error);
+  if (depositChanges) {
+    const before = item.is_optional ? dec(0) : depositPerUnit.times(item.quantity);
+    const after = newOptional ? dec(0) : depositPerUnit.times(newQuantity);
+    await adjustQuotationDeposit(db, id, q.deposit_amount, after.minus(before));
+  }
   return getQuotation(db, id);
 }
 
 export async function deleteQuotationItem(db: Db, id: string, itemId: string) {
   const q = await loadQuotationHeader(db, id);
   assertDraft(q.status);
-  const { data, error } = await db.from("rental_quotation_items").delete().eq("id", itemId).eq("quotation_id", id).select("id");
+  const { data, error } = await db.from("rental_quotation_items").delete().eq("id", itemId).eq("quotation_id", id).select("id,equipment_id,quantity,is_optional");
   if (error) throw throwable(error);
-  if (!data?.length) throw errors.notFound("Quotation line", itemId);
+  const removed = data?.[0];
+  if (!removed) throw errors.notFound("Quotation line", itemId);
+  // A removed catalog line takes its deposit with it.
+  if (removed.equipment_id && !removed.is_optional) {
+    const perUnit = await catalogDepositPerUnit(db, removed.equipment_id, q, Number(removed.quantity));
+    await adjustQuotationDeposit(db, id, q.deposit_amount, perUnit.times(removed.quantity).negated());
+  }
   return getQuotation(db, id);
+}
+
+type QuotationHeader = Awaited<ReturnType<typeof loadQuotationHeader>>;
+
+/** Catalog deposit of one unit for the quotation period; zero when the item has no price any more. */
+async function catalogDepositPerUnit(db: Db, equipmentId: string, q: QuotationHeader, quantity: number) {
+  try { return dec((await priceLine(db, equipmentId, q.starts_at, q.ends_at, quantity, q.customer_id, q.currency)).deposit_per_unit); } catch { return dec(0); }
+}
+
+/** Moves the quotation deposit by a delta (never below zero), so a deposit set by hand keeps its offset. */
+async function adjustQuotationDeposit(db: Db, id: string, current: number | string, delta: ReturnType<typeof dec>) {
+  if (delta.isZero()) return;
+  const next = dec(current).plus(delta);
+  const { error } = await db.from("rental_quotations").update({ deposit_amount: Number(toMoneyString(next.isNegative() ? dec(0) : next)) }).eq("id", id);
+  if (error) throw throwable(error);
 }
 
 /** reprice_quotation + (optionally) deposit = Σ catalog deposit × quantity over billable equipment lines. */
@@ -565,8 +602,12 @@ export async function pickListPdf(db: Db, id: string) {
 export async function checkout(db: Db, id: string, input: In<typeof rental.checkoutReservation>) {
   const pl = await pickList(db, id);
   if (pl.order.status !== "PREPARING") throw new AppError("INVALID_STATE_TRANSITION", `Order is ${pl.order.status}; move it to PREPARING before checking out`);
-  const owned = pl.lines.some((l) => l.reservations.some((r) => r.id === input.reservationId));
-  if (!owned) throw errors.notFound("Reservation for this order", input.reservationId);
+  const line = pl.lines.find((l) => l.reservations.some((r) => r.id === input.reservationId));
+  if (!line) throw errors.notFound("Reservation for this order", input.reservationId);
+  // A serialized unit never leaves without its asset tag (checkout_reservation would move an anonymous unit).
+  if (line.trackingType === "SERIALIZED" && !input.assetId && !line.reservations.find((r) => r.id === input.reservationId)?.assetId) {
+    throw errors.validation(`Choose the asset of ${line.name} that leaves the warehouse`, [{ path: "assetId", message: "An asset is required for serialized equipment" }]);
+  }
   const checkoutId = pl.checkout && ["DRAFT", "PICKING"].includes(pl.checkout.status) ? pl.checkout.id : undefined;
   const allocation = throwIfError(await db.rpc("checkout_reservation", { p_reservation_id: input.reservationId, p_quantity: input.quantity, p_asset_id: input.assetId, p_checkout_id: checkoutId }));
   return { allocation, pickList: await pickList(db, id) };
@@ -653,6 +694,11 @@ export async function settleDeposit(db: Db, id: string, input: In<typeof rental.
 }
 
 export async function createOrderInvoice(db: Db, id: string, kind: In<typeof rental.createOrderInvoice>["kind"]) {
+  // One final invoice per order: a second one would bill every line again.
+  if (kind === "FINAL") {
+    const { data: existing } = await db.from("invoices").select("id,invoice_number,status").eq("rental_order_id", id).eq("kind", "FINAL").neq("status", "CANCELLED").limit(1).maybeSingle();
+    if (existing) throw errors.conflict(`This order already has a final invoice (${existing.invoice_number ?? "draft"}); cancel or delete it before creating another`, { invoiceId: existing.id, status: existing.status });
+  }
   const inv = throwIfError(await db.rpc("create_invoice_from_rental_order", { p_order_id: id, p_kind: kind })) as { id: string; kind: string; status: string; total: number };
   return { id: inv.id, kind: inv.kind, status: inv.status, total: inv.total, url: `/finance/invoices/${inv.id}` };
 }

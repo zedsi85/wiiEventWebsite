@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ASSIGNMENT_STATUSES, STAFF_TYPES, TIMESHEET_STATUSES } from "@wiievent/shared/enums";
-import { email, isoDate, isoDateTime, longText, moneyNonNegative, nonEmpty, pageQuery, phone, uuid } from "./common";
+import { email, isoDate, isoDateTime, longText, moneyNonNegative, nonEmpty, pageQuery, phone, uuid, patchOf } from "./common";
 
 export const staffType = z.enum(STAFF_TYPES);
 /** URL segment used by `/staff/{type}/{id}` paths. */
@@ -41,7 +41,7 @@ export const createEmployee = z.object({
   profileId: uuid.nullish(),
   notes: longText.nullish(),
 });
-export const updateEmployee = createEmployee.partial().extend({ isActive: z.boolean().optional() });
+export const updateEmployee = patchOf(createEmployee).extend({ isActive: z.boolean().optional() });
 
 export const listFreelancersQuery = pageQuery.extend({ specialty: z.string().trim().max(80).optional(), city: z.string().trim().max(80).optional(), active: bool.optional() });
 
@@ -60,7 +60,7 @@ export const createFreelancer = z.object({
   profileId: uuid.nullish(),
   notes: longText.nullish(),
 });
-export const updateFreelancer = createFreelancer.partial().extend({ isActive: z.boolean().optional() });
+export const updateFreelancer = patchOf(createFreelancer).extend({ isActive: z.boolean().optional() });
 
 /* ───────── Skills / rates / availability ───────── */
 
@@ -69,7 +69,7 @@ export const createSkill = z.object({
   name: nonEmpty.max(80),
   category: optText(40),
 });
-export const updateSkill = createSkill.omit({ code: true }).partial();
+export const updateSkill = patchOf(createSkill.omit({ code: true }));
 
 export const staffParams = z.object({ type: staffTypeSlug, id: uuid });
 export const staffChildParams = staffParams.extend({ childId: uuid });
@@ -91,7 +91,7 @@ export const createStaffRate = z.object({
   validTo: isoDate.nullish(),
   isActive: z.boolean().default(true),
 });
-export const updateStaffRate = createStaffRate.partial();
+export const updateStaffRate = patchOf(createStaffRate);
 
 export const createAvailability = z
   .object({ kind: availabilityKind.default("UNAVAILABLE"), startsAt: isoDateTime, endsAt: isoDateTime, notes: optText(500) })

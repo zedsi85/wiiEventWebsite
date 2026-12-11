@@ -29,6 +29,13 @@ export const updateUser = defineRoute({
   handler: ({ db, params, body, actor }) => svc.updateUser(db, params.id, body, actor!.userId),
 });
 
+export const sendUserAccessLink = defineRoute({
+  method: "POST", path: "/api/v1/users/{id}/access-link", summary: "Email a new invitation (account never activated) or a password-reset link to a user", tags, permission: "identity.users.write", params: idParam,
+  rateLimit: { limit: 10, windowSeconds: 600, keyBy: "user" },
+  audit: { action: "user.access_link.send", entityType: "profile" },
+  handler: ({ db, params }) => svc.sendAccessLink(db, params.id),
+});
+
 export const me = defineRoute({
   method: "GET", path: "/api/v1/users/me", summary: "Current user profile, roles and permissions", tags,
   handler: async ({ actor }) => actor,
@@ -37,6 +44,13 @@ export const me = defineRoute({
 export const updateMe = defineRoute({
   method: "PATCH", path: "/api/v1/users/me", summary: "Update own profile", tags, body: identity.updateMe,
   handler: ({ db, body, actor }) => svc.updateOwnProfile(db, actor!.userId, body),
+});
+
+export const changeMyPassword = defineRoute({
+  method: "POST", path: "/api/v1/users/me/password", summary: "Change own password (current password required unless the account never had one)", tags,
+  body: identity.changePassword, rateLimit: { limit: 8, windowSeconds: 600, keyBy: "user" },
+  audit: { action: "user.password.change", entityType: "user" },
+  handler: ({ db, body }) => svc.changeOwnPassword(db, body),
 });
 
 export const listRoles = defineRoute({

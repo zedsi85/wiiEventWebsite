@@ -48,8 +48,12 @@ export const templates = {
     subject: `[Wii Event] ${p.title}`,
     html: layout({ title: escapeHtml(p.title), body: p.body ? `<p>${escapeHtml(p.body)}</p>` : "", cta: p.url ? { label: "Open in admin", url: p.url } : undefined }),
   }),
-  userInvite: (p: { fullName: string; url: string }) => ({
+  userInvite: (p: { fullName: string; url: string; hours: number }) => ({
     subject: "Your Wii Event admin account",
-    html: layout({ title: "Welcome to the team", body: `<p>Hello ${escapeHtml(p.fullName)},</p><p>An account was created for you on the Wii Event operations platform. Set your password to get started.</p>`, cta: { label: "Set up my account", url: p.url } }),
+    html: layout({ title: "Welcome to the team", body: `<p>Hello ${escapeHtml(p.fullName)},</p><p>An account was created for you on the Wii Event operations platform. Open the link below and choose your password to get started.</p><p style="font-size:13px;color:#76767F">The link works once and expires after ${p.hours} hour${p.hours === 1 ? "" : "s"}. If it has expired, ask your administrator to send a new one.</p>`, cta: { label: "Set up my account", url: p.url } }),
+  }),
+  passwordReset: (p: { fullName: string; url: string; hours: number }) => ({
+    subject: "Reset your Wii Event password",
+    html: layout({ title: "Reset your password", body: `<p>Hello ${escapeHtml(p.fullName)},</p><p>A password reset was requested for your Wii Event account. Open the link below and choose a new password.</p><p style="font-size:13px;color:#76767F">The link works once and expires after ${p.hours} hour${p.hours === 1 ? "" : "s"}. If you did not ask for it, ignore this email: your password stays unchanged.</p>`, cta: { label: "Choose a new password", url: p.url } }),
   }),
 };
