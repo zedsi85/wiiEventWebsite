@@ -318,6 +318,8 @@ describe("event scenario — TND 25,000 corporate event", () => {
     expect(fin!.net_total).toBe("17500.000");
     expect(fin!.total).toBe("20825.000");
     await sql`select * from public.issue_invoice(${fin!.id})`;
+    // the project cannot be closed while the final invoice is unpaid
+    await expect(sql`select * from public.transition_event_project(${projectId}, 'COMPLETED')`).rejects.toMatchObject({ code: "WE003", message: expect.stringMatching(/cannot be closed: 1 invoice\(s\) still unpaid .* 20,825\.000 TND due/) });
     await sql`select * from public.record_payment(${sql.json({ amount: "20825.000", customerId: BANQUE_ATLAS, eventProjectId: projectId, allocations: [{ invoiceId: fin!.id, amount: "20825.000" }] })})`;
     const [prof] = await sql`select public.project_profitability(${projectId}) as p`;
     const p = prof!.p as Record<string, number | string>;

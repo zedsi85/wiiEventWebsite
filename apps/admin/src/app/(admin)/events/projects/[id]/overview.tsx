@@ -1,5 +1,6 @@
 "use client";
 
+import { RelativeTime } from "@/components/relative-time";
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, Pencil, Phone, Plus, ShieldAlert, Trash2 } from "lucide-react";
@@ -9,7 +10,7 @@ import {
 import { humanize, type EventProjectStatus } from "@wiievent/shared/enums";
 import { events } from "@wiievent/validation";
 import { api } from "@/lib/api-client";
-import { dateTime, relative } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { needsReason } from "@/components/events/lib";
 import { opt, useMutate } from "@/components/events/ui";
 
@@ -172,7 +173,7 @@ function ActivityPanel({ projectId, activity }: { projectId: string; activity: A
             {activity.map((a) => (
               <li key={a.id} className="border-l-2 border-line pl-3">
                 <p className="text-sm text-strong">{a.message}</p>
-                <p className="text-[11px] text-muted"><span className="font-mono uppercase tracking-[0.1em]">{humanize(a.type)}</span> · {a.author} · <span title={dateTime(a.created_at)}>{relative(a.created_at)}</span></p>
+                <p className="text-[11px] text-muted"><span className="font-mono uppercase tracking-[0.1em]">{humanize(a.type)}</span> · {a.author} · <RelativeTime value={a.created_at} /></p>
               </li>
             ))}
           </ol>

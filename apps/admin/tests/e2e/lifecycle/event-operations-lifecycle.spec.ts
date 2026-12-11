@@ -1614,11 +1614,10 @@ test.describe.serial("Event production & operations lifecycle (TND 25,000 corpor
     expect(m(prof.outstanding)).toBe("1130.500");
     const openTasks = (await pm.get(`/api/v1/tasks?projectId=${B}&status=TODO&pageSize=100`)).total;
     const attempt = await em.raw("POST", `/api/v1/events/projects/${B}/transition`, { status: "COMPLETED" });
-    if (attempt.status === 201 || attempt.status === 200) {
-      observe(`COMPLETED has no financial precondition: project B was closed with TND 1,130.500 still unpaid on an issued invoice, ${openTasks} tasks still TODO and its equipment never reserved. Only the status (FINANCIAL_CLOSURE) and the permission events.projects.close are checked.`);
-    } else {
-      expect(attempt.status).toBe(409);
-    }
+    // Owner's rule (2026-12-11): a project with an unpaid issued invoice cannot be closed.
+    expect(attempt.status, attempt.text).toBe(409);
+    expect(String(attempt.json?.error?.message)).toMatch(/cannot be closed: 1 invoice\(s\) still unpaid/);
+    observe(`Closing is refused while TND 1,130.500 is unpaid; ${openTasks} tasks still TODO and an unreserved equipment requirement do not block closing.`);
   });
 
   /* ══════════════════ 11. Role boundaries ══════════════════ */

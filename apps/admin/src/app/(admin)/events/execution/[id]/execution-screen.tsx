@@ -1,5 +1,6 @@
 "use client";
 
+import { RelativeTime } from "@/components/relative-time";
 import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, Check, CheckCircle2, Circle, Clock, MapPin, Phone, Play, Plus, RefreshCw, ShieldAlert, SkipForward, Truck } from "lucide-react";
@@ -7,7 +8,7 @@ import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Textarea, c
 import { INCIDENT_SEVERITIES, humanize } from "@wiievent/shared/enums";
 import { events } from "@wiievent/validation";
 import { api } from "@/lib/api-client";
-import { dateTime, relative } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { localInputToIso, parseRange, progress } from "@/components/events/lib";
 import { ProgressBar, opt, useMutate, type PersonOption } from "@/components/events/ui";
 
@@ -149,7 +150,7 @@ export function ExecutionScreen({ board, pm, people, actorId, canExecute, canWri
                       {i.is_done ? <CheckCircle2 className="h-6 w-6 shrink-0 text-[#1E8A5B]" /> : <Circle className="h-6 w-6 shrink-0 text-neutral-400" />}
                       <span className="min-w-0">
                         <span className={cn("block text-sm font-semibold", i.is_done ? "text-muted line-through" : "text-strong")}>{i.label}</span>
-                        {i.is_done ? <span className="block text-[11px] text-muted">{name(i.done_by)} · {relative(i.done_at)}</span> : null}
+                        {i.is_done ? <span className="block text-[11px] text-muted">{name(i.done_by)} · <RelativeTime value={i.done_at} /></span> : null}
                       </span>
                     </button>
                   </li>
@@ -218,7 +219,7 @@ export function ExecutionScreen({ board, pm, people, actorId, canExecute, canWri
             {board.incidents.map((i) => (
               <li key={i.id} className={cn("rounded-[16px] border bg-card px-4 py-3", i.status !== "RESOLVED" ? "border-danger-500/40" : "border-line opacity-75")}>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0"><p className="text-sm font-bold text-strong">{i.title}</p><p className="text-xs text-muted">{humanize(i.severity)} · {relative(i.occurred_at)} · {name(i.reported_by)}</p>{i.description ? <p className="mt-1 text-xs">{i.description}</p> : null}{i.resolution ? <p className="mt-1 text-xs text-[#1E8A5B]">Resolved: {i.resolution}</p> : null}</div>
+                  <div className="min-w-0"><p className="text-sm font-bold text-strong">{i.title}</p><p className="text-xs text-muted">{humanize(i.severity)} · <RelativeTime value={i.occurred_at} /> · {name(i.reported_by)}</p>{i.description ? <p className="mt-1 text-xs">{i.description}</p> : null}{i.resolution ? <p className="mt-1 text-xs text-[#1E8A5B]">Resolved: {i.resolution}</p> : null}</div>
                   <Badge tone={i.severity === "CRITICAL" || i.severity === "HIGH" ? "danger" : statusTone(i.status)}>{humanize(i.status)}</Badge>
                 </div>
                 {canExecute && i.status !== "RESOLVED" ? (

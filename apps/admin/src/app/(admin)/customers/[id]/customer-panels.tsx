@@ -1,12 +1,12 @@
 "use client";
 
+import { RelativeTime } from "@/components/relative-time";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Trash2, Star, Pin } from "lucide-react";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogTrigger, Field, Input, Panel, PanelBody, PanelHeader, Textarea } from "@wiievent/ui";
 import { api, errorMessage } from "@/lib/api-client";
-import { relative } from "@/lib/format";
 
 interface Contact { id: string; first_name: string; last_name: string; job_title: string | null; email: string | null; phone: string | null; mobile: string | null; is_primary: boolean; receives_invoices: boolean }
 interface Address { id: string; label: string | null; line1: string; line2: string | null; city: string; region: string | null; postal_code: string | null; country: string; is_default: boolean; is_billing: boolean }
@@ -165,7 +165,7 @@ export function NotesPanel({ customerId, notes, canWrite }: { customerId: string
             {sorted.map((n) => (
               <li key={n.id} className="rounded-[14px] bg-sunken p-3">
                 <p className="whitespace-pre-wrap text-sm">{n.body}</p>
-                <p className="mt-1.5 flex items-center justify-between text-[11px] text-muted"><span>{n.is_pinned ? <Pin className="inline h-3 w-3 mr-1" /> : null}{n.author?.full_name ?? "—"} · {relative(n.created_at)}</span>{canWrite ? <button type="button" className="hover:text-danger-500" onClick={() => remove(n)}>Delete</button> : null}</p>
+                <p className="mt-1.5 flex items-center justify-between text-[11px] text-muted"><span>{n.is_pinned ? <Pin className="inline h-3 w-3 mr-1" /> : null}{n.author?.full_name ?? "—"} · <RelativeTime value={n.created_at} /></span>{canWrite ? <button type="button" className="hover:text-danger-500" onClick={() => remove(n)}>Delete</button> : null}</p>
               </li>
             ))}
           </ul>

@@ -1,12 +1,12 @@
 "use client";
 
+import { RelativeTime } from "@/components/relative-time";
 import { useEffect, useState } from "react";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { Button, Checkbox, Dialog, DialogContent, Field, Input, Select, Textarea } from "@wiievent/ui";
 import { TASK_PRIORITIES, TASK_STATUSES, humanize } from "@wiievent/shared/enums";
 import { events } from "@wiievent/validation";
 import { api } from "@/lib/api-client";
-import { relative } from "@/lib/format";
 import { isoToLocalInput, localInputToIso } from "./lib";
 import { PersonSelect, opt, useMutate, type PersonOption } from "./ui";
 
@@ -74,7 +74,7 @@ export function TaskDialog({ open, onOpenChange, projectId, task, milestones = [
         {task ? (
           <div className="mt-5 border-t border-line pt-4">
             <p className="eyebrow mb-2 flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5" />Comments</p>
-            {comments.length ? <ul className="mb-3 space-y-2">{comments.map((c) => <li key={c.id} className="rounded-[12px] bg-sunken px-3 py-2 text-sm"><p className="whitespace-pre-wrap text-strong">{c.body}</p><p className="mt-0.5 text-[11px] text-muted">{c.created_by ? peopleById[c.created_by] ?? "Someone" : "System"} · {relative(c.created_at)}</p></li>)}</ul> : <p className="mb-3 text-sm text-muted">No comments.</p>}
+            {comments.length ? <ul className="mb-3 space-y-2">{comments.map((c) => <li key={c.id} className="rounded-[12px] bg-sunken px-3 py-2 text-sm"><p className="whitespace-pre-wrap text-strong">{c.body}</p><p className="mt-0.5 text-[11px] text-muted">{c.created_by ? peopleById[c.created_by] ?? "Someone" : "System"} · <RelativeTime value={c.created_at} /></p></li>)}</ul> : <p className="mb-3 text-sm text-muted">No comments.</p>}
             <div className="flex gap-2"><Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment…" aria-label="Comment" /><Button variant="secondary" loading={busy} onClick={addComment}>Post</Button></div>
           </div>
         ) : null}

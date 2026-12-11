@@ -1,5 +1,6 @@
 "use client";
 
+import { RelativeTime } from "@/components/relative-time";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +9,6 @@ import { CheckCheck } from "lucide-react";
 import { Button, Checkbox, EmptyState, Panel, PanelBody, PanelHeader, cn } from "@wiievent/ui";
 import { NOTIFICATION_TYPES, humanize } from "@wiievent/shared/enums";
 import { api, errorMessage } from "@/lib/api-client";
-import { relative } from "@/lib/format";
 
 interface Item { id: string; type: string; title: string; body: string | null; url: string | null; is_read: boolean; created_at: string }
 interface Pref { type: string; inApp: boolean; email: boolean }
@@ -40,7 +40,7 @@ export function NotificationsList({ items, preferences }: { items: Item[]; prefe
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-strong truncate">{n.url ? <Link href={n.url} onClick={() => markOne(n.id)} className="hover:underline">{n.title}</Link> : n.title}</p>
-                      <span className="shrink-0 text-xs text-muted">{relative(n.created_at)}</span>
+                      <span className="shrink-0 text-xs text-muted"><RelativeTime value={n.created_at} /></span>
                     </div>
                     {n.body ? <p className="text-xs text-muted mt-0.5">{n.body}</p> : null}
                     <p className="eyebrow mt-1">{humanize(n.type)}</p>

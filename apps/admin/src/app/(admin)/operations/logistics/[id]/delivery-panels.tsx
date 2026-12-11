@@ -1,12 +1,13 @@
 "use client";
 
+import { RelativeTime } from "@/components/relative-time";
 import { useRef, useState } from "react";
 import { CircleCheck, Paperclip, Pencil, Plus, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { Badge, Button, Checkbox, Field, Input, Panel, PanelBody, PanelHeader, Select, TBody, TD, TH, THead, TR, Table, Textarea, cn } from "@wiievent/ui";
 import { DELIVERY_TRANSITIONS, INCIDENT_SEVERITIES, humanize, type DeliveryStatus } from "@wiievent/shared/enums";
 import { AppError } from "@wiievent/shared/errors";
 import { api } from "@/lib/api-client";
-import { dateTime, relative } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { FormDialog, SectionEmpty, opt, optNull, opsErrorMessage, useOpsAction } from "@/components/operations/ui";
 import { addressFrom, formatAddress, fromLocalInput, toLocalInput, type PostalAddress, type Range } from "@/server/modules/operations/helpers";
 import { toast } from "sonner";
@@ -206,7 +207,7 @@ export function ChecklistPanel({ deliveryId, items, canWrite }: { deliveryId: st
                     <li key={i.id} className="flex items-center justify-between gap-2">
                       <Checkbox checked={i.is_done} disabled={!canWrite || busy === i.id} onChange={() => run(i.id, () => api.patch(`/api/v1/logistics/deliveries/${deliveryId}/checklist/${i.id}`, { isDone: !i.is_done }))}
                         label={<span className={cn("text-sm", i.is_done && "text-muted line-through")}>{i.label}</span>} />
-                      {i.done_at ? <span className="num text-[11px] text-muted">{relative(i.done_at)}</span> : null}
+                      {i.done_at ? <span className="num text-[11px] text-muted"><RelativeTime value={i.done_at} /></span> : null}
                     </li>
                   ))}
                 </ul>
@@ -316,7 +317,7 @@ export function ProofPanel({ deliveryId, proofs, canWrite }: { deliveryId: strin
                 <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                   <span className="min-w-0">
                     <span className="flex items-center gap-1 truncate font-semibold text-strong"><Paperclip className="h-3 w-3 shrink-0" />{p.name}</span>
-                    <span className="text-muted">{p.kind === "SIGNATURE" ? "Signed note" : "Photo"} · {relative(p.uploadedAt)}</span>
+                    <span className="text-muted">{p.kind === "SIGNATURE" ? "Signed note" : "Photo"} · <RelativeTime value={p.uploadedAt} /></span>
                   </span>
                   {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="shrink-0 font-semibold text-voltage-600 hover:underline">Open</a> : null}
                 </div>
