@@ -10,7 +10,7 @@ export function layout(opts: { title: string; preheader?: string; body: string; 
 <tr><td style="background:#fff;border:1px solid #E2DFD8;border-radius:20px;padding:32px">
 <h1 style="margin:0 0 14px;font-family:Archivo,Arial Black,sans-serif;font-size:22px;letter-spacing:-0.01em;color:#0B0B0D">${opts.title}</h1>
 <div style="font-size:15px;line-height:1.6">${opts.body}</div>${cta}</td></tr>
-<tr><td style="padding:18px 8px 0;font-size:12px;color:#76767F;line-height:1.5">${opts.footer ?? "Wii Event · Tunis, Tunisia · <a href='https://wiievent.com' style='color:#5466FF'>wiievent.com</a>"}</td></tr>
+<tr><td style="padding:18px 8px 0;font-size:12px;color:#76767F;line-height:1.5">${opts.footer ?? "Wii Event · Montplaisir, Tunis · +216 28 663 001 · <a href='https://wiievent.com' style='color:#5466FF'>wiievent.com</a> · part of <a href='https://wiigroup.co' style='color:#5466FF'>WII GROUP</a>"}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 

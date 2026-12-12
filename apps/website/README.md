@@ -7,69 +7,46 @@ Design System**.
 
 ## Running
 
-This is a self-contained static site (React + Babel are loaded in-browser from a
-CDN — no build step). Serve the folder over HTTP and open the page:
+The page code is React JSX (`js/*.jsx`, `tweaks-panel.jsx`). It is compiled once into a minified
+`js/site.<hash>.js` that `index.html` loads; React (production build) and Lucide are self-hosted at
+pinned versions in `vendor/`. Visitors download no compiler.
 
 ```bash
-python3 -m http.server 8000
-# then open: http://localhost:8000/
+pnpm build:website           # from the repo root: compile the JSX and point index.html at the new file
+pnpm build:website --watch   # rebuild on every save while editing
+pnpm check:website           # fails if index.html does not match the current sources
+python3 -m http.server 8000  # in apps/website, then open http://localhost:8000/
 ```
 
-> Opening the file directly with `file://` will not work — the browser blocks the
-> in-browser Babel transform and `fetch` of the `.jsx`/asset files. Use a local
-> HTTP server.
+**After editing any `.jsx` file, run `pnpm build:website` and commit the new `js/site.<hash>.js` with
+the updated `index.html`.** The source files share one scope (a component declared in one file is used
+in the next); declaring the same name in two files fails the build.
 
 ## Deploying to Vercel
 
-This is a zero-build static site, so it deploys as-is — no framework, no install,
-no build command.
-
-**From the dashboard:** import the GitHub repo at
-[vercel.com/new](https://vercel.com/new), leave Framework Preset as **Other** and
-the Build/Install commands empty, and deploy. `index.html` is served at `/`.
-
-**From the CLI:**
-
-```bash
-npm i -g vercel
-vercel        # preview deploy
-vercel --prod # production deploy
-```
-
-`vercel.json` enables clean URLs and serves the `.jsx` files with a `text/babel`
-content type so the in-browser Babel transform picks them up.
-
-> Note: React, Babel, and Lucide are loaded from a public CDN at runtime, so the
-> deployed page needs the visitor's browser to reach `unpkg.com`. If you'd rather
-> vendor those locally or pre-build a bundle for offline/production hardening, that
-> can be done as a follow-up.
+The built files are committed, so Vercel serves the folder as-is (project `wii-event-website`, root
+`apps/website`, no build or install command). Pushing the production branch deploys it.
+`vercel.json` enables clean URLs and caches `js/site.*.js` and `vendor/*` for a year (their names
+change when their content does).
 
 ## What's in it
 
-A single-scroll homepage with all 11 sections plus a live **Tweaks** panel:
+A single-scroll homepage:
 
-1. **Hero** — cinematic media, poster headline, CTAs, floating service cards, trust strip
-2. **Service Choice** — the three service levels (rental / + installation / full A-to-Z)
-3. **Equipment Marketplace** — search, category tiles, featured listings
-4. **Event Types** — private, corporate, festivals, brand activations, …
-5. **3D / AR Space Preview** — before / after viewport mock
-6. **Wii Agent** — a live AI event-planning chat demo (staggered bubbles, typing
-   indicator, recommendation + budget cards)
-7. **How It Works** — the customer journey
-8. **Featured Setups** — cinematic example builds
-9. **Supplier / Partner CTA** — list your equipment
-10. **Why Wii Event** — trust & differentiators
-11. **Final CTA** — closing cinematic call to action
-
-Every media area is a swap-ready **dynamic-artifact zone** — drop a
-`<video autoplay muted loop>` in place of the `<img>` to go fully live. Toggle the
-zone markers (and accent color, background energy, hero headline) from the Tweaks
-panel.
+1. **Hero** — cinematic media, headline, CTAs, service cards
+2. **Service Choice** — rental, rental with installation, full production
+3. **Equipment Marketplace** — live catalog, prices and availability
+4. **Event Types** — private, corporate, festivals, brand activations
+5. **How It Works** — the customer journey
+6. **Featured Setups** — example builds
+7. **Why Wii Event** — differentiators
+8. **Final CTA** — "Plan Your Event"
+9. **Footer** — contact (Montplaisir, Tunis · +216 28 663 001 · Instagram), part of WII GROUP
 
 ## Live booking & brief forms
 
 The marketplace and the "Plan Your Event" CTAs talk to the admin platform's public API
-(`/api/v1/public/*`, documented in `docs/api/public.md`). Still zero-build: four extra files.
+(`/api/v1/public/*`, documented in `docs/api/public.md`).
 
 | File | Role |
 | --- | --- |

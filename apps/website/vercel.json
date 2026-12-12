@@ -4,8 +4,12 @@
   "trailingSlash": false,
   "headers": [
     {
-      "source": "/(.*)\\.(jsx)",
-      "headers": [{ "key": "Content-Type", "value": "text/babel; charset=utf-8" }]
+      "source": "/js/site.(.*).js",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/vendor/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
 }

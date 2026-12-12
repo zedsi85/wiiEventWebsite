@@ -93,7 +93,7 @@ function EventTypes() {
         <div className="wf-events-grid" style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 18 }}>
           {types.map((ty, i) => (
             <Reveal key={ty.t} delay={i * 55} style={{ gridColumn: ty.big ? "span 3" : "span 2" }} className="wf-event-cell">
-              <a href="#agent" style={{ display: "block", height: "100%" }}>
+              <a href="#cta" data-open-brief style={{ display: "block", height: "100%" }}>
                 <CinematicMedia image={ty.img} alt={ty.t} pos={ty.pos} height={ty.big ? 280 : 220}
                   radius="var(--radius-xl)" reel={ty.reel} reelLabel="Event reel" fade="strong">
                   <span style={{ position: "absolute", left: 18, right: 18, bottom: 16, display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10 }}>

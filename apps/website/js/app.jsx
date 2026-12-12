@@ -66,8 +66,6 @@ function App() {
       <ServiceChoice />
       {window.LiveMarketplace ? <window.LiveMarketplace /> : <Marketplace />}
       <EventTypes />
-      <Preview3D />
-      <WiiAgent />
       <HowItWorks />
       <FeaturedSetups />
       <Trust />

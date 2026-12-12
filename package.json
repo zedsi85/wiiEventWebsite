@@ -19,10 +19,13 @@
     "db:test:migrate": "node scripts/db/migrate.mjs",
     "db:test:sql": "node scripts/db/sql.mjs",
     "db:types": "node scripts/db/gen-types.mjs",
-    "supabase": "supabase"
+    "supabase": "supabase",
+    "build:website": "node scripts/build-website.mjs",
+    "check:website": "node scripts/build-website.mjs --check"
   },
   "devDependencies": {
     "dotenv": "^17.2.0",
+    "esbuild": "0.28.2",
     "postgres": "^3.4.7",
     "supabase": "^3.0.0",
     "typescript": "^5.9.0"

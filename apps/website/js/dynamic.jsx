@@ -82,7 +82,7 @@ function ArtBg({ variant = "mesh", image, beams = 3, shapes, className = "", sty
 /* The signature placeholder: a marked, animated media zone */
 function DynamicZone({
   label = "Dynamic artifact",
-  meta = "Loop · replace with video",
+  meta = "",
   variant = "mesh",
   image,
   height,

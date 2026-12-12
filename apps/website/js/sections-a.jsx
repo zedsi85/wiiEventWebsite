@@ -17,8 +17,8 @@ function Nav({ headline, onCycleHeadline }) {
   }, []);
   useLucide();
   const links = [
-    ["Equipment", "#marketplace"], ["Event Services", "#services"], ["3D Preview", "#preview3d"],
-    ["Wii Agent", "#agent"], ["About", "#trust"], ["Contact", "#cta"],
+    ["Equipment", "#marketplace"], ["Event Services", "#services"], ["How It Works", "#how"],
+    ["About", "#trust"], ["Contact", "#contact"],
   ];
   return (
     <header style={{
@@ -41,7 +41,7 @@ function Nav({ headline, onCycleHeadline }) {
           ))}
         </nav>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <a href="#agent" data-open-brief className="wf-btn wf-btn--accent" style={{ height: 44, padding: "0 20px", fontSize: 14 }}>
+          <a href="#cta" data-open-brief className="wf-btn wf-btn--accent" style={{ height: 44, padding: "0 20px", fontSize: 14 }}>
             Plan Your Event <Icon name="arrow-up-right" size={16} />
           </a>
           <button aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="wf-mobile-menu" className="wf-nav-burger" onClick={() => setOpen(!open)} style={{ display: "none", width: 44, height: 44, borderRadius: 12, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)", color: "#fff", cursor: "pointer", alignItems: "center", justifyContent: "center" }}>
@@ -64,7 +64,7 @@ function Hero({ headline, onCycleHeadline }) {
   const cards = [
     { icon: "package", t: "Equipment Rental", d: "Our own stock, booked by the day", href: "#marketplace" },
     { icon: "wrench", t: "Full Event Setup", d: "Delivery, install & dismantle", href: "#services" },
-    { icon: "scan-line", t: "3D Space Preview", d: "Drop equipment into your venue", href: "#preview3d" },
+    { icon: "clipboard-list", t: "Event Production", d: "Send a brief, get a full proposal", href: "#how" },
     { icon: "music", t: "Festival & Corporate", d: "Production at any scale", href: "#events" },
   ];
   return (
@@ -81,9 +81,6 @@ function Hero({ headline, onCycleHeadline }) {
       <Spotlight />
       <div className="wf-grain" style={{ zIndex: 2 }} />
 
-      <span className="hero-reel">
-        <span className="rec" /> Live reel · replace with stage footage <span className="tc">02:14</span>
-      </span>
       <span className="hero-vrail">Tunis · TN<span style={{ color: "var(--wf-accent)" }}>◆</span>Est. 2019</span>
 
       <div style={{ position: "relative", zIndex: 4, maxWidth: 1320, margin: "0 auto", width: "100%" }}>
@@ -105,7 +102,7 @@ function Hero({ headline, onCycleHeadline }) {
           <Diamonds items={["Rent", "Design", "Preview", "Produce"]} style={{ color: "rgba(255,255,255,0.72)", fontSize: 13 }} />
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 8, alignItems: "center" }}>
-            <a href="#agent" data-open-brief className="wf-btn wf-btn--accent">Plan Your Event <Icon name="arrow-right" size={18} /></a>
+            <a href="#cta" data-open-brief className="wf-btn wf-btn--accent">Plan Your Event <Icon name="arrow-right" size={18} /></a>
             <a href="#marketplace" className="wf-btn wf-btn--ghost-light">Explore Equipment</a>
           </div>
         </div>
@@ -208,7 +205,7 @@ function ServiceChoice() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <span className="wf-eyebrow">Configure in one tap</span>
               <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 22, lineHeight: 1.1, textTransform: "uppercase", letterSpacing: "-0.01em", color: "var(--text-strong)" }}>Set your service level</h3>
-              <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)", lineHeight: 1.55 }}>This choice carries through the whole flow — marketplace, 3D preview, and your quote.</p>
+              <p style={{ margin: 0, fontSize: 14, color: "var(--text-muted)", lineHeight: 1.55 }}>This choice carries through the whole flow — equipment, services and your quote.</p>
               <Button variant="primary" size="md" iconRight={<Icon name="arrow-right" size={16} />} style={{ alignSelf: "flex-start", marginTop: 4 }} data-open-brief>Request a quote</Button>
               <MotionNote style={{ marginTop: 4 }}>Selected row gets a 2px voltage ring</MotionNote>
             </div>

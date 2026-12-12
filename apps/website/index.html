@@ -18,11 +18,10 @@
 <body data-markers="off">
   <div id="root"></div>
 
-  <!-- React + Babel (pinned) -->
-  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- React (production build) and icons, self-hosted at pinned versions. Page code: js/site.<hash>.js, built by scripts/build-website.mjs -->
+  <script src="vendor/react-18.3.1.production.min.js"></script>
+  <script src="vendor/react-dom-18.3.1.production.min.js"></script>
+  <script src="vendor/lucide-1.91.0.min.js"></script>
 
   <!-- Wii Event Design System bundle (plain JS) -->
   <script src="_ds/wii-event-design-system-37bcec06-b2fa-4634-97aa-8ee7c2fb0058/_ds_bundle.js"></script>
@@ -31,17 +30,8 @@
   <script src="js/api.js"></script>
 
   <!-- Tweaks shell + wireframe app -->
-  <script type="text/babel" src="tweaks-panel.jsx"></script>
-  <script type="text/babel" src="js/dynamic.jsx"></script>
-  <script type="text/babel" src="js/sections-a.jsx"></script>
-  <script type="text/babel" src="js/sections-b.jsx"></script>
-  <script type="text/babel" src="js/sections-c.jsx"></script>
-  <script type="text/babel" src="js/agent.jsx"></script>
-  <script type="text/babel" src="js/sections-d.jsx"></script>
-  <!-- Live booking & brief forms: after the section scripts, before app.jsx mounts the page
-       (in-browser Babel runs scripts in order; app.jsx renders them on first paint). -->
-  <script type="text/babel" src="js/booking.jsx"></script>
-  <script type="text/babel" src="js/brief.jsx"></script>
-  <script type="text/babel" src="js/app.jsx"></script>
+  <!-- site-bundle -->
+  <script src="js/site.5de61b8751.js" defer></script>
+  <!-- /site-bundle -->
 </body>
 </html>
